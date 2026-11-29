@@ -114,6 +114,13 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     tournament.cefr_level && tournament.cefr_level !== 'OPEN' ? tournament.cefr_level : 'B1'
   );
   const [customPromptEn, setCustomPromptEn] = useState<string>('');
+  const [liveBroadcastPrompt, setLiveBroadcastPrompt] = useState<{
+    prompt: string;
+    cefr: string;
+    sentAt: string;
+  } | null>(null);
+  const [isBroadcasting, setIsBroadcasting] = useState<boolean>(false);
+
   const [partnerName, setPartnerName] = useState<string>('');
   const [partnerCode, setPartnerCode] = useState<string>('');
   const [offlinePinInput, setOfflinePinInput] = useState<string>('');
@@ -140,6 +147,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const mediaRecorderRef = useRef<any>(null);
   const audioChunksRef = useRef<any[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
+  const broadcastChannelRef = useRef<any>(null);
 
   // Giám sát chống chuyển tab ngay khi đề bài mở khóa
   const { tabSwitchCount, isDisqualified } = useArenaAntiCheat({
@@ -155,6 +163,70 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
       );
     },
   });
+
+  // Kênh Live Broadcast phát đề tức thì từ Giảng viên -> Toàn bộ điện thoại sinh viên
+  useEffect(() => {
+    if (!supabase) return;
+
+    // 1. Nạp đề Live Broadcast gần nhất trong vòng 90 phút qua (dành cho SV vào sau)
+    const fetchActiveBroadcast = async () => {
+      const cutoffIso = new Date(Date.now() - 90 * 60 * 1000).toISOString();
+      const { data: latestBc } = await supabase
+        .from('matches')
+        .select('prompt_data, cefr_level, created_at')
+        .eq('round_name', 'CLASS_LIVE_BROADCAST')
+        .gte('created_at', cutoffIso)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (latestBc?.prompt_data?.motion_en && latestBc.prompt_data.is_active !== false) {
+        const bcText = String(latestBc.prompt_data.motion_en);
+        const bcCefr = String(latestBc.cefr_level || 'B1');
+        setLiveBroadcastPrompt({
+          prompt: bcText,
+          cefr: bcCefr,
+          sentAt: new Date(latestBc.created_at).toLocaleTimeString('vi-VN', {
+            hour: '2-digit',
+            minute: '2-digit',
+          }),
+        });
+        setCustomPromptEn((prev) => (prev.trim() ? prev : bcText));
+        setSelectedCefr(bcCefr);
+      }
+    };
+
+    fetchActiveBroadcast();
+
+    // 2. Lắng nghe sóng Realtime trực tiếp khi giảng viên bấm Phát Đề
+    const bcChannel = supabase
+      .channel('vipespeak-class-broadcast')
+      .on('broadcast', { event: 'NEW_CLASS_PROMPT' }, (msg: any) => {
+        const payload = msg?.payload;
+        if (payload?.prompt) {
+          setLiveBroadcastPrompt({
+            prompt: payload.prompt,
+            cefr: payload.cefr || 'B1',
+            sentAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+          });
+          setCustomPromptEn(payload.prompt);
+          if (payload.cefr) setSelectedCefr(payload.cefr);
+          setStatusMsg('📡 Giảng viên vừa phát đề mới cho toàn lớp! Đề đã tự động nạp vào máy bạn.');
+        } else if (payload?.cleared) {
+          setLiveBroadcastPrompt(null);
+          setCustomPromptEn('');
+          setStatusMsg('ℹ️ Giảng viên đã tắt chế độ phát đề chung.');
+        }
+      })
+      .subscribe();
+
+    broadcastChannelRef.current = bcChannel;
+
+    return () => {
+      supabase.removeChannel(bcChannel);
+      broadcastChannelRef.current = null;
+    };
+  }, []);
 
   // Lắng nghe đồng bộ phòng đấu 2 thiết bị Online qua Supabase Realtime
   useEffect(() => {
@@ -198,6 +270,87 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     const timer = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
   }, [phase]);
+
+  // Hàm phát đề tức thì cho toàn bộ lớp học (Live Broadcast)
+  const handleBroadcastPromptToClass = async () => {
+    const promptToSend = customPromptEn.trim();
+    if (!promptToSend) {
+      setStatusMsg('⚠️ Vui lòng dán nội dung câu hỏi tiếng Anh vào ô đề bài trước khi phát cho lớp!');
+      return;
+    }
+    if (!supabase) return;
+
+    setIsBroadcasting(true);
+    setStatusMsg('');
+    try {
+      // 1. Lưu bản ghi phát sóng lên Supabase để sinh viên vào muộn vẫn tự nhận được đề
+      await supabase.from('matches').insert([
+        {
+          round_name: 'CLASS_LIVE_BROADCAST',
+          mode: tournament.mode,
+          cefr_level: selectedCefr,
+          player1_code: 'INSTRUCTOR',
+          player1_name: 'Giảng Viên Điều Phối',
+          prompt_data: {
+            motion_en: promptToSend,
+            context_vi: 'Đề bài phát sóng trực tiếp từ Giảng viên.',
+            is_active: true,
+          },
+          live_status: 'BROADCASTING',
+        },
+      ]);
+
+      // 2. Bắn tín hiệu Realtime ngay lập tức tới toàn bộ trình duyệt đang mở trong lớp
+      if (broadcastChannelRef.current) {
+        await broadcastChannelRef.current.send({
+          type: 'broadcast',
+          event: 'NEW_CLASS_PROMPT',
+          payload: {
+            prompt: promptToSend,
+            cefr: selectedCefr,
+          },
+        });
+      }
+
+      setLiveBroadcastPrompt({
+        prompt: promptToSend,
+        cefr: selectedCefr,
+        sentAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+      });
+      setStatusMsg(
+        `📡 ĐÃ PHÁT ĐỀ THÀNH CÔNG! Toàn bộ sinh viên đang mở ứng dụng đã nhận được đề bậc ${selectedCefr}.`
+      );
+    } catch (err: any) {
+      setStatusMsg(`❌ Lỗi phát đề Live Broadcast: ${err?.message || 'Vui lòng thử lại'}`);
+    } finally {
+      setIsBroadcasting(false);
+    }
+  };
+
+  const handleStopBroadcast = async () => {
+    if (!supabase) return;
+    await supabase.from('matches').insert([
+      {
+        round_name: 'CLASS_LIVE_BROADCAST',
+        mode: tournament.mode,
+        cefr_level: selectedCefr,
+        player1_code: 'INSTRUCTOR',
+        player1_name: 'Giảng Viên Điều Phối',
+        prompt_data: { motion_en: '', is_active: false },
+        live_status: 'FINISHED',
+      },
+    ]);
+    if (broadcastChannelRef.current) {
+      await broadcastChannelRef.current.send({
+        type: 'broadcast',
+        event: 'NEW_CLASS_PROMPT',
+        payload: { cleared: true },
+      });
+    }
+    setLiveBroadcastPrompt(null);
+    setCustomPromptEn('');
+    setStatusMsg('🛑 Đã dừng phát đề chung. Sinh viên có thể luyện tập với ngân hàng đề ngẫu nhiên.');
+  };
 
   const handleCheckInAndCreateMatch = async () => {
     if (!studentName.trim() || !studentCode.trim()) {
@@ -263,10 +416,10 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         return;
       }
 
-      // 3. Tạo trận đấu mới (ưu tiên đề giảng viên dán tay nếu có, ngược lại bốc từ ngân hàng mẫu)
+      // 3. Tạo trận đấu mới (ưu tiên đề giảng viên phát/dán tay nếu có, ngược lại bốc từ ngân hàng mẫu)
       const levelPool = SAMPLE_MOTIONS_BY_LEVEL[selectedCefr] || SAMPLE_MOTIONS_BY_LEVEL.B1;
       const fallbackPrompt = levelPool[Math.floor(Math.random() * levelPool.length)];
-      const trimmedCustom = customPromptEn.trim();
+      const trimmedCustom = customPromptEn.trim() || liveBroadcastPrompt?.prompt || '';
       const chosenPrompt = trimmedCustom
         ? {
             motion_en: trimmedCustom,
@@ -682,6 +835,21 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               </Text>
               <Text style={styles.cardSub}>{t.prep_lock_notice}</Text>
 
+              {/* Banner hiển thị đề đang được Giảng viên phát sóng trực tiếp cho toàn lớp */}
+              {liveBroadcastPrompt && (
+                <View style={styles.livePromptBanner}>
+                  <View style={styles.livePromptHeader}>
+                    <Text style={styles.livePromptBadge}>
+                      📡 ĐỀ ĐANG PHÁT TRỰC TIẾP TỪ GIẢNG VIÊN ({liveBroadcastPrompt.cefr} • {liveBroadcastPrompt.sentAt})
+                    </Text>
+                    <TouchableOpacity onPress={handleStopBroadcast}>
+                      <Text style={styles.stopBroadcastText}>🛑 Tắt phát chung</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <Text style={styles.livePromptText}>"{liveBroadcastPrompt.prompt}"</Text>
+                </View>
+              )}
+
               {/* Chọn cấp độ CEFR nhanh */}
               <View style={{ marginTop: 6 }}>
                 <Text style={styles.fieldLabel}>
@@ -707,7 +875,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               </View>
 
-              {/* Ô dán đề tùy chỉnh của Giảng viên */}
+              {/* Ô dán đề tùy chỉnh của Giảng viên + Nút Live Broadcast */}
               <View>
                 <Text style={styles.fieldLabel}>
                   {isVi
@@ -726,6 +894,20 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                   value={customPromptEn}
                   onChangeText={setCustomPromptEn}
                 />
+
+                <TouchableOpacity
+                  style={styles.broadcastBtn}
+                  disabled={isBroadcasting}
+                  onPress={handleBroadcastPromptToClass}
+                >
+                  {isBroadcasting ? (
+                    <ActivityIndicator size="small" color="#020617" />
+                  ) : (
+                    <Text style={styles.broadcastBtnText}>
+                      📡 Phát Đề Này Cho Toàn Lớp (Live Broadcast)
+                    </Text>
+                  )}
+                </TouchableOpacity>
               </View>
 
               <TextInput
@@ -1127,14 +1309,43 @@ const styles = StyleSheet.create({
   stepChipTextDone: { color: '#7DD3FC' },
 
   alertBanner: {
-    backgroundColor: 'rgba(244,63,94,0.15)',
+    backgroundColor: 'rgba(56,189,248,0.15)',
     borderWidth: 1,
-    borderColor: 'rgba(244,63,94,0.45)',
+    borderColor: 'rgba(56,189,248,0.45)',
     padding: 12,
     borderRadius: 10,
     marginBottom: 14,
   },
-  alertText: { color: '#FECDD3', fontSize: 12, fontWeight: '700', textAlign: 'center' },
+  alertText: { color: '#E0F2FE', fontSize: 12, fontWeight: '700', textAlign: 'center' },
+
+  livePromptBanner: {
+    backgroundColor: 'rgba(16,185,129,0.12)',
+    borderWidth: 1.5,
+    borderColor: '#10B981',
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  livePromptHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  livePromptBadge: { color: '#6EE7B7', fontSize: 11, fontWeight: '900' },
+  stopBroadcastText: { color: '#FDA4AF', fontSize: 11, fontWeight: '800' },
+  livePromptText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800', fontStyle: 'italic' },
+
+  broadcastBtn: {
+    backgroundColor: '#38BDF8',
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    borderRadius: 9,
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  broadcastBtnText: { color: '#020617', fontSize: 12, fontWeight: '900' },
 
   card: {
     backgroundColor: '#111827',
