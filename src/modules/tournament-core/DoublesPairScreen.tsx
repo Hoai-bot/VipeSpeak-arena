@@ -97,21 +97,21 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
   const [allowLevelGap, setAllowLevelGap] = useState<boolean>(true); // Cho phép lệch tối đa 1 bậc (VD: A2 + B2 = B1+B1)
 
   const [p1, setP1] = useState<PlayerSlot>({
-    studentCode: '268110',
-    fullName: 'NVB',
+    studentCode: '',
+    fullName: '',
     cefrLevel: 'B1',
-    peakScore: 76,
-    eloRating: 1240,
-    verifyTick: 'BLUE',
+    peakScore: 65,
+    eloRating: 1200,
+    verifyTick: 'GREY',
   });
 
   const [p2, setP2] = useState<PlayerSlot>({
     studentCode: '',
     fullName: '',
     cefrLevel: 'B1',
-    peakScore: 74,
+    peakScore: 65,
     eloRating: 1200,
-    verifyTick: 'BLUE',
+    verifyTick: 'GREY',
   });
 
   const [loadingSlot, setLoadingSlot] = useState<1 | 2 | null>(null);
