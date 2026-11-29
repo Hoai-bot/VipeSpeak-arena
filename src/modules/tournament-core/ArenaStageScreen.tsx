@@ -113,6 +113,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const [selectedCefr, setSelectedCefr] = useState<string>(
     tournament.cefr_level && tournament.cefr_level !== 'OPEN' ? tournament.cefr_level : 'B1'
   );
+  const [customPromptEn, setCustomPromptEn] = useState<string>('');
   const [partnerName, setPartnerName] = useState<string>('');
   const [partnerCode, setPartnerCode] = useState<string>('');
   const [offlinePinInput, setOfflinePinInput] = useState<string>('');
@@ -262,9 +263,18 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         return;
       }
 
-      // 3. Tạo trận đấu mới (truyền null nếu tournament_id là "fallback-solo" để tránh lỗi UUID)
+      // 3. Tạo trận đấu mới (ưu tiên đề giảng viên dán tay nếu có, ngược lại bốc từ ngân hàng mẫu)
       const levelPool = SAMPLE_MOTIONS_BY_LEVEL[selectedCefr] || SAMPLE_MOTIONS_BY_LEVEL.B1;
-      const chosenPrompt = levelPool[Math.floor(Math.random() * levelPool.length)];
+      const fallbackPrompt = levelPool[Math.floor(Math.random() * levelPool.length)];
+      const trimmedCustom = customPromptEn.trim();
+      const chosenPrompt = trimmedCustom
+        ? {
+            motion_en: trimmedCustom,
+            context_vi: 'Đề bài thực hành do Giảng viên giao trực tiếp trên lớp.',
+            context_en: 'Custom speaking prompt assigned directly by the instructor.',
+          }
+        : fallbackPrompt;
+
       const generatedRoomCode = Math.random().toString(36).substring(2, 8).toUpperCase();
 
       const isSingleDevicePair =
@@ -695,6 +705,27 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                     </TouchableOpacity>
                   ))}
                 </View>
+              </View>
+
+              {/* Ô dán đề tùy chỉnh của Giảng viên */}
+              <View>
+                <Text style={styles.fieldLabel}>
+                  {isVi
+                    ? '📝 Đề bài Giảng viên giao trực tiếp (Dán đề tiếng Anh vào đây — để trống nếu dùng đề ngẫu nhiên):'
+                    : '📝 Custom Prompt from Instructor (Leave blank for random CEFR prompt):'}
+                </Text>
+                <TextInput
+                  style={[styles.input, { minHeight: 68, textAlignVertical: 'top', borderColor: 'rgba(16,185,129,0.45)' }]}
+                  multiline
+                  placeholder={
+                    isVi
+                      ? 'VD: Describe your favorite mobile app and explain how it helps you study English...'
+                      : 'Paste English speaking topic or roleplay scenario here...'
+                  }
+                  placeholderTextColor="#64748B"
+                  value={customPromptEn}
+                  onChangeText={setCustomPromptEn}
+                />
               </View>
 
               <TextInput
