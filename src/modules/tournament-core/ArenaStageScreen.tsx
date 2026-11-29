@@ -43,6 +43,12 @@ interface TurnEvaluationDetail {
   };
 }
 
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function toValidUuidOrNull(rawId: unknown): string | null {
+  const str = String(rawId || '').trim();
+  return UUID_REGEX.test(str) ? str : null;
+}
+
 const SAMPLE_MOTIONS_BY_LEVEL: Record<string, { motion_en: string; context_vi: string; context_en: string }[]> = {
   A1: [
     {
@@ -81,7 +87,7 @@ const SAMPLE_MOTIONS_BY_LEVEL: Record<string, { motion_en: string; context_vi: s
   ],
   C2: [
     {
-      motion_en: 'Universal Basic Income is an ethical necessity in an automated post-scity economy.',
+      motion_en: 'Universal Basic Income is an ethical necessity in an automated post-scarcity economy.',
       context_vi: 'Lập luận chuyên sâu về thu nhập cơ bản phổ quát trong nền kinh tế tự động hóa.',
       context_en: 'Argue the ethical and economic viability of Universal Basic Income in an automated society.',
     },
@@ -206,20 +212,23 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     setIsJoining(true);
     setStatusMsg('');
     try {
-      const cleanCode = studentCode.trim().toUpperCase();
+      const cleanCode = studentCode.trim().toUpperCase().replace(/^SPEAK-/, '');
       const cleanName = studentName.trim();
+      const validTournamentUuid = toValidUuidOrNull(tournament.id);
 
-      // 1. Ghi sổ cái tournament_participants
-      await supabase.from('tournament_participants').upsert(
-        [
-          {
-            tournament_id: tournament.id,
-            student_code: cleanCode,
-            student_name: cleanName,
-          },
-        ],
-        { onConflict: 'tournament_id,student_code', ignoreDuplicates: true }
-      );
+      // 1. Chỉ ghi sổ cái tournament_participants khi tournament.id là UUID hợp lệ trên DB
+      if (validTournamentUuid) {
+        await supabase.from('tournament_participants').upsert(
+          [
+            {
+              tournament_id: validTournamentUuid,
+              student_code: cleanCode,
+              student_name: cleanName,
+            },
+          ],
+          { onConflict: 'tournament_id,student_code', ignoreDuplicates: true }
+        );
+      }
 
       // 2. Tham gia phòng có sẵn bằng Mã phòng 6 ký tự
       const joinCode = roomCodeInput.trim().toUpperCase();
@@ -253,7 +262,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         return;
       }
 
-      // 3. Tạo trận đấu mới
+      // 3. Tạo trận đấu mới (truyền null nếu tournament_id là "fallback-solo" để tránh lỗi UUID)
       const levelPool = SAMPLE_MOTIONS_BY_LEVEL[selectedCefr] || SAMPLE_MOTIONS_BY_LEVEL.B1;
       const chosenPrompt = levelPool[Math.floor(Math.random() * levelPool.length)];
       const generatedRoomCode = Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -265,8 +274,8 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         .from('matches')
         .insert([
           {
-            tournament_id: tournament.id,
-            round_name: 'Arena Official Match',
+            tournament_id: validTournamentUuid,
+            round_name: validTournamentUuid ? 'Arena Official Match' : `Quick ${tournament.mode} Arena`,
             room_code: generatedRoomCode,
             mode: tournament.mode,
             cefr_level: selectedCefr,
@@ -351,6 +360,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
 
   // Trích xuất 6 chỉ số Rubrics từ chuỗi feedback nếu backend trả kèm hoặc dùng fallback thông minh
   const parseRubricsFromEval = (evalJson: any, baseScore: number) => {
+    if (evalJson?.criteria) return evalJson.criteria;
     if (evalJson?.rubrics) return evalJson.rubrics;
     const fb = String(evalJson?.feedback || '');
     const extract = (label: string) => {
@@ -373,6 +383,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   // Tự động cập nhật Đỉnh năng lực & Huy hiệu SPEAK-ID vào bảng profiles
   const syncSpeakIdBadgeToProfile = async (finalScoreVal: number) => {
     if (!supabase || !matchRecord?.player1_code) return;
+    const cleanP1Code = String(matchRecord.player1_code).trim().toUpperCase();
     const earnedBadge =
       finalScoreVal >= 85
         ? `IPA Master • ${matchRecord.cefr_level || selectedCefr}`
@@ -380,10 +391,19 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         ? `Debate Challenger • ${matchRecord.cefr_level || selectedCefr}`
         : `Arena Competitor • ${matchRecord.cefr_level || selectedCefr}`;
 
-    await supabase
+    const { data: existingProf } = await supabase
       .from('profiles')
-      .update({ badge_title: earnedBadge })
-      .ilike('student_id', matchRecord.player1_code);
+      .select('id, peak_score')
+      .or(`student_code.eq.${cleanP1Code},student_id.eq.${cleanP1Code}`)
+      .maybeSingle();
+
+    if (existingProf?.id) {
+      const nextPeak = Math.max(Number(existingProf.peak_score || 0), finalScoreVal);
+      await supabase
+        .from('profiles')
+        .update({ badge_title: earnedBadge, peak_score: nextPeak })
+        .eq('id', existingProf.id);
+    }
   };
 
   const gradeAndSyncTurn = async (audioBlob: Blob) => {
