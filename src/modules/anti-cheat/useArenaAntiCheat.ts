@@ -1,4 +1,4 @@
-// src/modules/anti-cheat/useArenaAntiCheat.ts
+// E:\DuAnAI\VipeSpeak-arena\src\modules\anti-cheat\useArenaAntiCheat.ts
 import { useState, useEffect, useRef } from 'react';
 import { supabase } from '../../utils/supabase';
 
@@ -20,11 +20,18 @@ export function useArenaAntiCheat({
   const [tabSwitchCount, setTabSwitchCount] = useState<number>(0);
   const [isDisqualified, setIsDisqualified] = useState<boolean>(false);
   const lastLeaveTimeRef = useRef<number | null>(null);
+  const armedAtRef = useRef<number>(0);
 
   useEffect(() => {
-    if (!isActive || typeof document === 'undefined' || typeof window === 'undefined') return;
+    if (!isActive || typeof document === 'undefined') {
+      lastLeaveTimeRef.current = null;
+      return;
+    }
 
-    const registerViolation = async () => {
+    // Chờ 1.5s sau khi mở phòng/bật mic để bỏ qua hộp thoại hệ thống của trình duyệt
+    armedAtRef.current = Date.now() + 1500;
+
+    const registerViolation = () => {
       setTabSwitchCount((prev) => {
         const nextCount = prev + 1;
         const disqualified = nextCount > maxAllowedSwitches;
@@ -47,40 +54,25 @@ export function useArenaAntiCheat({
       });
     };
 
+    // Chỉ bắt sự kiện chuyển sang tab khác hoặc ẩn trình duyệt xuống nền (document.hidden)
     const handleVisibilityChange = () => {
+      if (Date.now() < armedAtRef.current) return;
+
       if (document.hidden) {
         lastLeaveTimeRef.current = Date.now();
       } else if (lastLeaveTimeRef.current) {
         const awayMs = Date.now() - lastLeaveTimeRef.current;
         lastLeaveTimeRef.current = null;
-        if (awayMs >= 1500) {
-          registerViolation();
-        }
-      }
-    };
-
-    const handleWindowBlur = () => {
-      lastLeaveTimeRef.current = Date.now();
-    };
-
-    const handleWindowFocus = () => {
-      if (lastLeaveTimeRef.current) {
-        const awayMs = Date.now() - lastLeaveTimeRef.current;
-        lastLeaveTimeRef.current = null;
-        if (awayMs >= 1500) {
+        if (awayMs >= 2000) {
           registerViolation();
         }
       }
     };
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
-    window.addEventListener('blur', handleWindowBlur);
-    window.addEventListener('focus', handleWindowFocus);
 
     return () => {
       document.removeEventListener('visibilitychange', handleVisibilityChange);
-      window.removeEventListener('blur', handleWindowBlur);
-      window.removeEventListener('focus', handleWindowFocus);
     };
   }, [isActive, matchId, playerSlot, maxAllowedSwitches]);
 
