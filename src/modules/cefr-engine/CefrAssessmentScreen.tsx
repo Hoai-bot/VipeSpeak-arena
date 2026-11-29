@@ -277,28 +277,51 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     if (!supabase || results.length === 0) return;
 
     const avgScore = Math.round(results.reduce((sum, r) => sum + r.score, 0) / results.length);
-    const cefrObj = mapScoreToCefr(avgScore);
     const avgWpm = Math.round(results.reduce((sum, r) => sum + (r.wpm || 115), 0) / results.length);
-    const cleanCode = studentCode.trim().toUpperCase();
+    const cleanCode = studentCode.trim().toUpperCase().replace(/^SPEAK-/, '');
+    const cleanName = studentName.trim();
 
-    await supabase
+    // 1. Kiểm tra hồ sơ hiện có để áp dụng Khóa Sàn CEFR (không tụt hạng nếu lần test sau điểm thấp hơn)
+    const { data: existingProf } = await supabase
       .from('profiles')
-      .update({
-        current_cefr: cefrObj.level,
-        avg_wpm: avgWpm,
-        badge_title: `${cefrObj.level} Certified Speaker`,
-      })
-      .ilike('student_id', cleanCode);
+      .select('*')
+      .or(`student_code.eq.${cleanCode},student_id.eq.${cleanCode}`)
+      .maybeSingle();
 
+    const prevPeak = Number(existingProf?.peak_score || 0);
+    const lockedPeakScore = Math.max(prevPeak, avgScore);
+    const lockedCefr = mapScoreToCefr(lockedPeakScore);
+
+    // 2. Lưu hoặc cập nhật đầy đủ hồ sơ lên bảng profiles để DoublesPairScreen tra cứu tức thì
+    const profilePayload: Record<string, any> = {
+      student_code: cleanCode,
+      student_id: cleanCode,
+      speak_id: `SPEAK-${cleanCode}`,
+      full_name: cleanName,
+      cefr_level: lockedCefr.level,
+      current_cefr: lockedCefr.level,
+      peak_score: lockedPeakScore,
+      avg_wpm: avgWpm,
+      elo_rating: Number(existingProf?.elo_rating || 1200) + Math.max(0, avgScore - 65),
+      badge_title: `${lockedCefr.level} Certified Speaker`,
+    };
+
+    if (existingProf?.id) {
+      await supabase.from('profiles').update(profilePayload).eq('id', existingProf.id);
+    } else {
+      await supabase.from('profiles').insert([profilePayload]);
+    }
+
+    // 3. Lưu biên bản kiểm định vào bảng matches
     await supabase.from('matches').insert([
       {
-        round_name: `CEFR Official Assessment (${cefrObj.level})`,
+        round_name: `CEFR Official Assessment (${lockedCefr.level})`,
         mode: 'SOLO',
-        cefr_level: cefrObj.level,
+        cefr_level: lockedCefr.level,
         player1_code: cleanCode,
-        player1_name: studentName.trim(),
+        player1_name: `${cleanName} (${cleanCode})`,
         player1_score: avgScore,
-        player1_cefr: cefrObj.level,
+        player1_cefr: lockedCefr.level,
         final_score: avgScore,
         winner_code: cleanCode,
         prompt_data: {
@@ -306,8 +329,8 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
           parts: results,
         },
         ai_feedback: {
-          vi: `Chứng nhận đạt chuẩn CEFR ${cefrObj.level} (${avgScore}/100đ) • Tốc độ trung bình: ${avgWpm} WPM.`,
-          en: `Certified CEFR Level ${cefrObj.level} (${avgScore}/100) • Average fluency: ${avgWpm} WPM.`,
+          vi: `Chứng nhận đạt chuẩn CEFR ${lockedCefr.level} (${avgScore}/100đ) • Tốc độ trung bình: ${avgWpm} WPM.`,
+          en: `Certified CEFR Level ${lockedCefr.level} (${avgScore}/100) • Average fluency: ${avgWpm} WPM.`,
         },
         live_status: 'FINISHED',
       },
