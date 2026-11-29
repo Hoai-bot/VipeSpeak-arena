@@ -83,11 +83,11 @@ const DIVISION_PRESETS: {
 ];
 
 function scoreToCefr(score: number): CefrCode {
-  if (score >= 90) return 'C2';
+  if (score >= 92) return 'C2';
   if (score >= 82) return 'C1';
-  if (score >= 74) return 'B2';
-  if (score >= 64) return 'B1';
-  if (score >= 52) return 'A2';
+  if (score >= 70) return 'B2';
+  if (score >= 56) return 'B1';
+  if (score >= 40) return 'A2';
   return 'A1';
 }
 
@@ -146,30 +146,30 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       const { data: prof } = await supabase
         .from('profiles')
         .select('*')
-        .or(`student_code.eq.${cleanId},speak_id.eq.SPEAK-${cleanId}`)
+        .or(`student_code.eq.${cleanId},student_id.eq.${cleanId},speak_id.eq.SPEAK-${cleanId}`)
         .maybeSingle();
 
       const { data: recentMatches } = await supabase
         .from('matches')
-        .select('final_score, player1_score, var_status')
-        .ilike('player1_name', `%${cleanId}%`)
+        .select('final_score, player1_score, player2_score, player1_code, player2_code, live_status')
+        .or(`player1_code.ilike.${cleanId},player2_code.ilike.${cleanId},player1_name.ilike.%${cleanId}%`)
         .order('created_at', { ascending: false })
-        .limit(5);
+        .limit(8);
 
-      let peak = target.peakScore;
-      let tick: VerifyTick = 'GREY';
+      let peak = Number(prof?.peak_score || target.peakScore);
+      let tick: VerifyTick = prof ? 'BLUE' : 'GREY';
 
       if (recentMatches && recentMatches.length > 0) {
-        const scores = recentMatches.map((m: any) => Number(m.final_score ?? m.player1_score ?? 0));
-        peak = Math.max(...scores);
-        const hasVar = recentMatches.some((m: any) => m.var_status === 'VAR_VERIFIED');
+        const scores = recentMatches.map((m: any) => {
+          const isP2 = String(m.player2_code || '').toUpperCase() === cleanId;
+          return Number(isP2 ? (m.player2_score ?? m.final_score ?? 0) : (m.player1_score ?? m.final_score ?? 0));
+        });
+        peak = Math.max(peak, ...scores);
+        const hasVar = recentMatches.some((m: any) => m.live_status === 'VAR_VERIFIED');
         tick = hasVar ? 'GOLD' : 'BLUE';
-      } else if (prof) {
-        peak = Number(prof.peak_score || 72);
-        tick = 'BLUE';
       }
 
-      const resolvedCefr = (prof?.cefr_level as CefrCode) || scoreToCefr(peak);
+      const resolvedCefr = ((prof?.cefr_level || prof?.current_cefr) as CefrCode) || scoreToCefr(peak);
       const updatedSlot: PlayerSlot = {
         studentCode: cleanId,
         fullName: prof?.full_name || target.fullName || `Thí sinh ${cleanId}`,
