@@ -18,19 +18,46 @@ interface Props {
   onNavigateEvents?: () => void;
 }
 
-function derivePeakFloorLevel(peakScore: number, fallbackCefr: string): string {
-  if (peakScore >= 92) return 'C2 (Khóa sàn C1+)';
-  if (peakScore >= 82) return 'C1 (Khóa sàn B2+)';
-  if (peakScore >= 70) return 'B2 (Khóa sàn B1+)';
-  if (peakScore >= 56) return 'B1 (Khóa sàn A2+)';
-  return fallbackCefr || 'B1';
+const CEFR_ORDER: Record<string, number> = {
+  A1: 1,
+  A2: 2,
+  B1: 3,
+  B2: 4,
+  C1: 5,
+  C2: 6,
+};
+
+function scoreToCefrCode(score: number): string {
+  if (score >= 92) return 'C2';
+  if (score >= 82) return 'C1';
+  if (score >= 70) return 'B2';
+  if (score >= 56) return 'B1';
+  if (score >= 40) return 'A2';
+  return 'A1';
+}
+
+function getHigherCefr(a?: string, b?: string): string {
+  const upA = String(a || '').toUpperCase();
+  const upB = String(b || '').toUpperCase();
+  const rankA = CEFR_ORDER[upA] || 0;
+  const rankB = CEFR_ORDER[upB] || 0;
+  if (rankA === 0 && rankB === 0) return 'B1';
+  return rankA >= rankB ? upA : upB;
+}
+
+function derivePeakFloorLevel(peakScore: number, resolvedCefr: string): string {
+  const effectiveLevel = getHigherCefr(resolvedCefr, scoreToCefrCode(peakScore));
+  if (effectiveLevel === 'C2') return 'C2 (Khóa sàn C1+)';
+  if (effectiveLevel === 'C1') return 'C1 (Khóa sàn B2+)';
+  if (effectiveLevel === 'B2') return 'B2 (Khóa sàn B1+)';
+  if (effectiveLevel === 'B1') return 'B1 (Khóa sàn A2+)';
+  return `${effectiveLevel} (Đang tích lũy)`;
 }
 
 function normalizeStudentCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/^SPEAK-/, '').trim();
 }
 
-// Nén ảnh Avatar thành vuông 240x240px và giải phóng bộ nhớ canvas
 function compressAvatarToBlob(file: File): Promise<{ blob: Blob; dataUrl: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -76,7 +103,6 @@ export default function PlayerProfileScreen({
   const [matchHistory, setMatchHistory] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(false);
 
-  // Avatar & Upload state
   const [avatarUrl, setAvatarUrl] = useState<string>('');
   const [isUploadingAvatar, setIsUploadingAvatar] = useState<boolean>(false);
   const [avatarStatusMsg, setAvatarStatusMsg] = useState<string>('');
@@ -106,11 +132,62 @@ export default function PlayerProfileScreen({
           .limit(50),
       ]);
 
-      setProfileData(profRes.data || null);
-      setMatchHistory(matchesRes.data || []);
+      const prof = profRes.data || null;
+      const matches = matchesRes.data || [];
 
-      if (profRes.data?.avatar_url) {
-        setAvatarUrl(profRes.data.avatar_url);
+      setProfileData(prof);
+      setMatchHistory(matches);
+
+      // Tính đỉnh điểm & bậc CEFR cao nhất từ lịch sử thi để đồng bộ ngược lại bảng profiles nếu bị lệch
+      if (matches.length > 0) {
+        const computedScores = matches.map((m: any) => {
+          const isP2 = normalizeStudentCode(m.player2_code || '') === cleanCode;
+          if (isP2) {
+            const p2Val = Number(m.player2_score || 0);
+            return p2Val > 0 ? p2Val : Number(m.final_score ?? m.player1_score ?? 0);
+          }
+          return Number(m.player1_score ?? m.final_score ?? 0);
+        });
+        const bestHistoryScore = Math.max(...computedScores);
+        const cefrExamMatch = matches.find((m: any) =>
+          String(m.round_name || '').toLowerCase().includes('cefr official assessment')
+        );
+        const highestLevel = getHigherCefr(
+          getHigherCefr(prof?.current_cefr || prof?.cefr_level, cefrExamMatch?.cefr_level),
+          scoreToCefrCode(bestHistoryScore)
+        );
+
+        const currentDbPeak = Number(prof?.peak_score || 0);
+        const currentDbCefr = String(prof?.current_cefr || prof?.cefr_level || '').toUpperCase();
+
+        if (bestHistoryScore > currentDbPeak || highestLevel !== currentDbCefr) {
+          const latestName =
+            prof?.full_name ||
+            matches[0]?.player1_name?.replace(/\s*\([^)]*\)\s*$/, '') ||
+            cleanCode;
+
+          const syncPayload = {
+            student_code: cleanCode,
+            student_id: cleanCode,
+            speak_id: `SPEAK-${cleanCode}`,
+            full_name: latestName,
+            cefr_level: highestLevel,
+            current_cefr: highestLevel,
+            peak_score: Math.max(currentDbPeak, bestHistoryScore),
+            badge_title: `${highestLevel} Certified Speaker`,
+          };
+
+          if (prof?.id) {
+            await supabase.from('profiles').update(syncPayload).eq('id', prof.id);
+          } else {
+            await supabase.from('profiles').insert([syncPayload]);
+          }
+          setProfileData((prev: any) => ({ ...(prev || {}), ...syncPayload }));
+        }
+      }
+
+      if (prof?.avatar_url) {
+        setAvatarUrl(prof.avatar_url);
       } else {
         const { data: pubUrlObj } = supabase.storage
           .from('submissions')
@@ -193,6 +270,14 @@ export default function PlayerProfileScreen({
   const historyPeak = allPlayerScores.length > 0 ? Math.max(...allPlayerScores) : 0;
   const peakScore = Math.max(Number(profileData?.peak_score || 0), historyPeak);
 
+  const cefrExamMatch = matchHistory.find((m) =>
+    String(m.round_name || '').toLowerCase().includes('cefr official assessment')
+  );
+  const effectiveCefrLevel = getHigherCefr(
+    getHigherCefr(profileData?.current_cefr || profileData?.cefr_level, cefrExamMatch?.cefr_level),
+    peakScore > 0 ? scoreToCefrCode(peakScore) : 'B1'
+  );
+
   const hasVarVerified = matchHistory.some((m) => m.live_status === 'VAR_VERIFIED');
   const hasDebateMatch = matchHistory.some((m) => m.mode === 'DEBATE');
   const speakIdBadge = cleanSearch ? `SPEAK-${cleanSearch}` : 'SPEAK-ID-2026';
@@ -230,7 +315,6 @@ export default function PlayerProfileScreen({
           )}
         </View>
 
-        {/* Thanh tra cứu MSSV */}
         <View style={styles.searchRow}>
           <TextInput
             style={styles.searchInput}
@@ -260,11 +344,9 @@ export default function PlayerProfileScreen({
             <ActivityIndicator size="large" color="#10B981" style={{ marginVertical: 30 }} />
           ) : (
             <>
-              {/* THẺ HỘ CHIẾU SPEAK-ID CÓ AVATAR CHỤP CAMERA / TẢI ẢNH */}
               <View style={styles.profileCard}>
                 <View style={styles.profileTop}>
                   <View style={styles.identityLeftRow}>
-                    {/* Khung Avatar tròn + Nút Chụp Camera / Tải Ảnh */}
                     <View style={styles.avatarColumn}>
                       <View style={styles.avatarRing}>
                         {avatarUrl && Platform.OS === 'web' ? (
@@ -303,7 +385,7 @@ export default function PlayerProfileScreen({
 
                       <View style={styles.avatarBtnPair}>
                         {Platform.OS === 'web' && (
-                          // @ts-ignore - Dùng <label> trực tiếp để Safari iOS và Chrome Android luôn mở thẳng camera
+                          // @ts-ignore
                           <label
                             style={{
                               backgroundColor: 'rgba(16,185,129,0.18)',
@@ -347,7 +429,6 @@ export default function PlayerProfileScreen({
                       </View>
                     </View>
 
-                    {/* Thông tin định danh */}
                     <View style={{ flex: 1 }}>
                       <View style={styles.idPillRow}>
                         <View style={styles.speakIdPill}>
@@ -361,23 +442,22 @@ export default function PlayerProfileScreen({
                       </View>
                       <Text style={styles.playerName}>{displayName}</Text>
                       <Text style={styles.playerSub}>
-                        MSSV: {cleanSearch || 'N/A'} • 🏅 {profileData?.badge_title || 'Arena Competitor'}
+                        MSSV: {cleanSearch || 'N/A'} • 🏅 {`${effectiveCefrLevel} Certified Speaker`}
                       </Text>
                     </View>
                   </View>
 
                   <View style={styles.cefrBadgeBox}>
                     <Text style={styles.cefrBadgeLabel}>CHUẨN CEFR</Text>
-                    <Text style={styles.cefrBadgeText}>{profileData?.current_cefr || 'B1'}</Text>
+                    <Text style={styles.cefrBadgeText}>{effectiveCefrLevel}</Text>
                   </View>
                 </View>
 
-                {/* Khóa Sàn Năng Lực (Peak CEFR Floor) */}
                 <View style={styles.floorLockBar}>
                   <Text style={styles.floorLockText}>
                     🔒 Đỉnh năng lực: <Text style={{ color: '#10B981', fontWeight: '900' }}>{peakScore}/100đ</Text>  •  Mức sàn bảo vệ:{' '}
                     <Text style={{ color: '#7DD3FC', fontWeight: '900' }}>
-                      {derivePeakFloorLevel(peakScore, profileData?.current_cefr || 'B1')}
+                      {derivePeakFloorLevel(peakScore, effectiveCefrLevel)}
                     </Text>
                   </Text>
                 </View>
@@ -401,7 +481,6 @@ export default function PlayerProfileScreen({
                   </View>
                 </View>
 
-                {/* Huy hiệu kỹ năng đạt được */}
                 <View style={styles.badgesRow}>
                   <View style={[styles.skillBadge, peakScore >= 80 && styles.skillBadgeUnlocked]}>
                     <Text style={styles.skillBadgeText}>
@@ -421,7 +500,6 @@ export default function PlayerProfileScreen({
                 </View>
               </View>
 
-              {/* DANH SÁCH LỊCH SỬ TRẬN ĐẤU */}
               <Text style={styles.sectionTitle}>
                 ⚔️ LỊCH SỬ THI ĐẤU & BẢN THU AUDIO REPLAY ({matchHistory.length})
               </Text>
