@@ -138,18 +138,14 @@ export default function PlayerProfileScreen({
       setProfileData(prof);
       setMatchHistory(matches);
 
-      // Tính đỉnh điểm & bậc CEFR cao nhất từ lịch sử thi để đồng bộ ngược lại bảng profiles nếu bị lệch
-      if (matches.length > 0) {
-        const computedScores = matches.map((m: any) => {
-          const isP2 = normalizeStudentCode(m.player2_code || '') === cleanCode;
-          if (isP2) {
-            const p2Val = Number(m.player2_score || 0);
-            return p2Val > 0 ? p2Val : Number(m.final_score ?? m.player1_score ?? 0);
-          }
-          return Number(m.player1_score ?? m.final_score ?? 0);
-        });
+      // CHỈ tính đỉnh năng lực CEFR từ các bài thi/đấu đơn (mode === 'SOLO'), bỏ qua điểm cộng gộp ROLEPLAY/RELAY
+      const soloMatches = matches.filter((m: any) => m.mode === 'SOLO');
+      if (soloMatches.length > 0) {
+        const computedScores = soloMatches.map((m: any) =>
+          Number(m.player1_score ?? m.final_score ?? 0)
+        );
         const bestHistoryScore = Math.max(...computedScores);
-        const cefrExamMatch = matches.find((m: any) =>
+        const cefrExamMatch = soloMatches.find((m: any) =>
           String(m.round_name || '').toLowerCase().includes('cefr official assessment')
         );
         const highestLevel = getHigherCefr(
@@ -163,7 +159,7 @@ export default function PlayerProfileScreen({
         if (bestHistoryScore > currentDbPeak || highestLevel !== currentDbCefr) {
           const latestName =
             prof?.full_name ||
-            matches[0]?.player1_name?.replace(/\s*\([^)]*\)\s*$/, '') ||
+            soloMatches[0]?.player1_name?.replace(/\s*\([^)]*\)\s*$/, '') ||
             cleanCode;
 
           const syncPayload = {
@@ -259,18 +255,15 @@ export default function PlayerProfileScreen({
   ).length;
   const winRate = totalMatches > 0 ? Math.round((winsCount / totalMatches) * 100) : 0;
 
-  const allPlayerScores = matchHistory.map((m) => {
-    const isP2 = normalizeStudentCode(m.player2_code || '') === cleanSearch;
-    if (isP2) {
-      const p2Val = Number(m.player2_score || 0);
-      return p2Val > 0 ? p2Val : Number(m.final_score ?? m.player1_score ?? 0);
-    }
-    return Number(m.player1_score ?? m.final_score ?? 0);
-  });
-  const historyPeak = allPlayerScores.length > 0 ? Math.max(...allPlayerScores) : 0;
-  const peakScore = Math.max(Number(profileData?.peak_score || 0), historyPeak);
+  // Chỉ tính điểm đỉnh cá nhân từ các trận SOLO
+  const soloOnlyMatches = matchHistory.filter((m) => m.mode === 'SOLO');
+  const allSoloScores = soloOnlyMatches.map((m) =>
+    Number(m.player1_score ?? m.final_score ?? 0)
+  );
+  const historySoloPeak = allSoloScores.length > 0 ? Math.max(...allSoloScores) : 0;
+  const peakScore = Math.max(Number(profileData?.peak_score || 0), historySoloPeak);
 
-  const cefrExamMatch = matchHistory.find((m) =>
+  const cefrExamMatch = soloOnlyMatches.find((m) =>
     String(m.round_name || '').toLowerCase().includes('cefr official assessment')
   );
   const effectiveCefrLevel = getHigherCefr(
