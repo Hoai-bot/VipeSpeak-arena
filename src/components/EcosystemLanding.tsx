@@ -1165,8 +1165,4 @@ const styles = StyleSheet.create({
   pillarTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', marginTop: 10 },
   pillarDesc: { color: '#94A3B8', fontSize: 12, lineHeight: 18, marginTop: 6 },
 });
-```[cite: 13]
-
----
-
 
