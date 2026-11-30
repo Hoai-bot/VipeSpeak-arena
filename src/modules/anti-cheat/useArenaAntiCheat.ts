@@ -19,8 +19,18 @@ export function useArenaAntiCheat({
 }: AntiCheatOptions) {
   const [tabSwitchCount, setTabSwitchCount] = useState<number>(0);
   const [isDisqualified, setIsDisqualified] = useState<boolean>(false);
+
   const lastLeaveTimeRef = useRef<number | null>(null);
   const armedAtRef = useRef<number>(0);
+  const warningCallbackRef = useRef(onViolationWarning);
+  warningCallbackRef.current = onViolationWarning;
+
+  // Reset trạng thái gian lận mỗi khi bắt đầu một trận đấu mới (matchId thay đổi)
+  useEffect(() => {
+    setTabSwitchCount(0);
+    setIsDisqualified(false);
+    lastLeaveTimeRef.current = null;
+  }, [matchId]);
 
   useEffect(() => {
     if (!isActive || typeof document === 'undefined') {
@@ -28,8 +38,22 @@ export function useArenaAntiCheat({
       return;
     }
 
-    // Chờ 1.5s sau khi mở phòng/bật mic để bỏ qua hộp thoại hệ thống của trình duyệt
-    armedAtRef.current = Date.now() + 1500;
+    // Chờ 2s sau khi mở phòng/bật mic để bỏ qua hộp thoại hệ thống của trình duyệt
+    armedAtRef.current = Date.now() + 2000;
+
+    const syncViolationToDb = async (nextCount: number, disqualified: boolean) => {
+      if (!supabase || !matchId) return;
+      try {
+        const updateField =
+          playerSlot === 'P1'
+            ? { tab_switch_count_p1: nextCount, ...(disqualified ? { is_disqualified: true } : {}) }
+            : { tab_switch_count_p2: nextCount, ...(disqualified ? { is_disqualified: true } : {}) };
+
+        await supabase.from('matches').update(updateField).eq('id', matchId);
+      } catch {
+        // Bỏ qua lỗi mạng cục bộ để không làm gián đoạn luồng thi của thí sinh
+      }
+    };
 
     const registerViolation = () => {
       setTabSwitchCount((prev) => {
@@ -37,24 +61,15 @@ export function useArenaAntiCheat({
         const disqualified = nextCount > maxAllowedSwitches;
         if (disqualified) setIsDisqualified(true);
 
-        if (onViolationWarning) {
-          onViolationWarning(nextCount, disqualified);
+        if (warningCallbackRef.current) {
+          warningCallbackRef.current(nextCount, disqualified);
         }
 
-        if (supabase && matchId) {
-          const updateField =
-            playerSlot === 'P1'
-              ? { tab_switch_count_p1: nextCount, ...(disqualified ? { is_disqualified: true } : {}) }
-              : { tab_switch_count_p2: nextCount, ...(disqualified ? { is_disqualified: true } : {}) };
-
-          supabase.from('matches').update(updateField).eq('id', matchId).then(() => {});
-        }
-
+        syncViolationToDb(nextCount, disqualified);
         return nextCount;
       });
     };
 
-    // Chỉ bắt sự kiện chuyển sang tab khác hoặc ẩn trình duyệt xuống nền (document.hidden)
     const handleVisibilityChange = () => {
       if (Date.now() < armedAtRef.current) return;
 
