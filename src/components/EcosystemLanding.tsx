@@ -1,4 +1,4 @@
-// E:\DuAnAI\VipeSpeak-arena\src\components\EcosystemLanding.tsx
+﻿// E:\DuAnAI\VipeSpeak-arena\src\components\EcosystemLanding.tsx
 import React, { useState } from 'react';
 import {
   StyleSheet,
@@ -1169,9 +1169,4 @@ const styles = StyleSheet.create({
 
 ---
 
-### Lệnh Đẩy Lên Vercel
 
-```bash
-git add src/components/EcosystemLanding.tsx
-git commit -m "fix: filter broadcast rows, normalize SPEAK-ID lookup, and sync pair scores on landing"
-git push origin main
