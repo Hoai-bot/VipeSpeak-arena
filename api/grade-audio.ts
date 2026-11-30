@@ -132,6 +132,23 @@ export function detectPhoneticTrap(
 }
 
 // =========================================================================
+// 🎓 TRẦN ĐIỂM CHUẨN HÓA THEO ĐỘ KHÓ CẤP ĐỘ CEFR CỦA ĐỀ BÀI
+// =========================================================================
+const CEFR_DIFFICULTY_CAP: Record<string, number> = {
+  A1: 68,
+  A2: 76,
+  B1: 84,
+  B2: 91,
+  C1: 98,
+  C2: 100,
+};
+
+function applyCefrDifficultyCap(rawScore: number, cefrLevel: string): number {
+  const cap = CEFR_DIFFICULTY_CAP[cefrLevel] ?? 91;
+  return Math.min(cap, Math.round(rawScore));
+}
+
+// =========================================================================
 // 🛡️ BỘ ĐỆM RATE-LIMIT PHÒNG THI TẬP TRUNG (60 YÊU CẦU / 60 GIÂY / IP NAT)
 // =========================================================================
 interface RateLimitBucket {
@@ -194,11 +211,9 @@ function getGroqKeyPool(): string[] {
 
 function arrayBufferToBase64(buffer: ArrayBuffer): string {
   const bytes = new Uint8Array(buffer);
-  const chunkSize = 0x8000;
   let binary = '';
-  for (let i = 0; i < bytes.length; i += chunkSize) {
-    const chunk = bytes.subarray(i, i + chunkSize);
-    binary += String.fromCharCode.apply(null, Array.from(chunk));
+  for (let i = 0; i < bytes.byteLength; i++) {
+    binary += String.fromCharCode(bytes[i]);
   }
   return btoa(binary);
 }
@@ -292,7 +307,7 @@ Return ONLY valid JSON:
           }
         })
       },
-      12000
+      10000
     );
 
     if (!res.ok) return null;
@@ -352,7 +367,7 @@ async function transcribeAudioWithFallback(
           headers: { Authorization: `Bearer ${apiKey}` },
           body: whisperFormData,
         },
-        12000
+        11000
       );
 
       if (whisperResponse.ok) {
@@ -446,7 +461,7 @@ async function transcribeAudioWithFallback(
               }
             })
           },
-          14000
+          12000
         );
 
         if (geminiRes.ok) {
@@ -755,7 +770,7 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
     'present', 'presentation', 'recommend', 'recommendations', 'suggest', 'suggestions',
     'solution', 'solutions', 'another', 'group', 'groups', 'partner', 'classmates', 'team',
     'share', 'propose', 'ideas', 'ways', 'improve', 'improvement', 'problem', 'problems',
-    'habits', 'habit', 'experiences', 'experience'
+    'habits', 'habit', 'experiences', 'experience', 'cefr', 'assessment', 'part'
   ]);
 
   const englishPromptOnly = targetPrompt
@@ -790,9 +805,9 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
   const missingKeywords: string[] = [];
 
   promptKeywords.forEach((pKw) => {
-    const pStem = pKw.slice(0, Math.min(6, pKw.length));
+    const pStem = pKw.slice(0, Math.min(4, pKw.length));
     const isMatched = studentKeywords.some((sKw) => {
-      const sStem = sKw.slice(0, Math.min(6, sKw.length));
+      const sStem = sKw.slice(0, Math.min(4, sKw.length));
       return sKw === pKw || sKw.startsWith(pStem) || pKw.startsWith(sStem);
     });
     if (isMatched) {
@@ -812,6 +827,10 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
     !lowerPromptOnly.includes('study') &&
     !lowerPromptOnly.includes('hometown');
 
+  const isDigitalToolOrTechTopic =
+    (lowerPromptOnly.includes('tool') || lowerPromptOnly.includes('website') || lowerPromptOnly.includes('digital') || lowerPromptOnly.includes('technology') || lowerPromptOnly.includes('app')) &&
+    /\b(youtube|google|chatgpt|dictionary|app|website|platform|software|online|video|videos|learn|learning|study|studying|tool)\b/.test(lowerTranscript);
+
   const isEcommerceOrBookingFlow =
     (lowerPromptOnly.includes('buy') || lowerPromptOnly.includes('shop') || lowerPromptOnly.includes('product') || lowerPromptOnly.includes('step')) &&
     /\b(pay|card|wallet|ticket|book|booking|order|cart|checkout|price|compare|website|app|online|download|confirmation)\b/.test(lowerTranscript);
@@ -824,11 +843,15 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
     (lowerPromptOnly.includes('past') || lowerPromptOnly.includes('used to') || lowerPromptOnly.includes('experience') || lowerPromptOnly.includes('younger') || lowerPromptOnly.includes('ever')) &&
     /\b(used to|use to|ago|last|younger|child|childhood|ever|went|played|watched|ate|drank|visited|learned|in the past)\b/.test(lowerTranscript);
 
-  const isSemanticDomainMatch = isEcommerceOrBookingFlow || isCareerOrJobTopic || isPastActionsOrExperiencesTopic;
+  const isSemanticDomainMatch =
+    isDigitalToolOrTechTopic ||
+    isEcommerceOrBookingFlow ||
+    isCareerOrJobTopic ||
+    isPastActionsOrExperiencesTopic;
 
   const isOffTopic =
     (studentKeywords.length >= 6 && matchRatio < 0.25 && !isSemanticDomainMatch) ||
-    (isSemanticDomainMatch && matchRatio < 0.15) ||
+    (isSemanticDomainMatch && matchRatio < 0.12) ||
     (isPersonalMajorStory && matchRatio < 0.35);
 
   if (isOffTopic) {
@@ -842,7 +865,7 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
     };
   }
 
-  const effectiveRatio = isSemanticDomainMatch ? Math.max(matchRatio, 0.72) : matchRatio;
+  const effectiveRatio = isSemanticDomainMatch ? Math.max(matchRatio, 0.75) : matchRatio;
   const computedScore = Math.min(96, Math.max(66, Math.round(62 + effectiveRatio * 34)));
   return {
     isOffTopic: false,
@@ -964,7 +987,6 @@ function detectSentenceFragments(
       ['i', 'you', 'we', 'they', 'he', 'she', 'it', 'there'].includes(t)
     ).length;
 
-    // Dạng 1: Mệnh đề phụ thuộc đứng độc lập không có mệnh đề chính
     if (startsWithSubordinator && !hasCommaBreak && pronounCount <= 1 && sTokens.length >= 3) {
       fragmentErrors.push({
         wordIndex: firstTokenIdx,
@@ -972,9 +994,7 @@ function detectSentenceFragments(
         correction: `[Mệnh đề chính] + ${sent}`,
         reason: `Lỗi câu thiếu thành phần (Sentence Fragment): Mệnh đề phụ thuộc bắt đầu bằng "${firstWord}" không thể đứng độc lập một mình; cần ghép thêm mệnh đề chính (Chủ ngữ + Động từ).`
       });
-    }
-    // Dạng 2: Cụm giới từ / cụm danh từ / cụm V-ing đứng làm câu hoàn chỉnh (không có động từ chính chia thì)
-    else if (!hasMainVerb && sTokens.length >= 2) {
+    } else if (!hasMainVerb && sTokens.length >= 2) {
       const targetIdx =
         firstWord.endsWith('ing') ||
         ['because', 'due', 'for', 'such', 'about', 'with', 'in', 'on', 'at'].includes(firstWord)
@@ -1054,7 +1074,7 @@ function buildWordAnalysisArray(
 }
 
 // =========================================================================
-// 🧠 BỘ QUÉT LỖI NGỮ PHÁP CHÍNH XÁC (ĐÃ HIỆU CHỈNH TỪ DỮ LIỆU SUPABASE)
+// 🧠 BỘ QUÉT LỖI NGỮ PHÁP CHÍNH XÁC
 // =========================================================================
 function scanComprehensiveGrammarErrors(
   spokenWords: string[],
@@ -1440,7 +1460,7 @@ async function callMultiProviderEvaluator(
               ]
             })
           },
-          10000
+          9000
         );
 
         if (res.ok) {
@@ -1488,7 +1508,7 @@ async function callMultiProviderEvaluator(
               }
             })
           },
-          12000
+          10000
         );
 
         if (gRes.ok) {
@@ -1571,7 +1591,6 @@ export default async function handler(req: Request) {
       );
     }
 
-    // 🛡️ KIỂM SOÁT DUNG LƯỢNG TỆP ÂM THANH (CHẶN FILE RỖNG < 500B HOẶC QUÁ LỚN > 8MB)
     const fileSize = typeof audioFile.size === 'number' ? audioFile.size : 0;
     if (fileSize > 0 && fileSize < 500) {
       return new Response(
@@ -1625,15 +1644,6 @@ export default async function handler(req: Request) {
         { status: 200, headers: { 'Content-Type': 'application/json' } }
       );
     }
-
-    const phonemeAudit = await analyzePhonemeLevelFromAudio(
-      audioBase64,
-      mimeType,
-      transcript,
-      targetPrompt,
-      cefrLevel,
-      geminiApiKey
-    );
 
     const normalizedLogprob = Math.max(-1.0, Math.min(0, avgLogprob));
     const acousticQualityBonus = Math.max(2, Math.min(15, Math.round((normalizedLogprob + 1.0) * 15)));
@@ -1696,7 +1706,10 @@ export default async function handler(req: Request) {
       return equivalents.some(eq => spokenList.includes(eq));
     };
 
-    const mergePhonemeErrorsIntoList = (baseList: DetectedGrammarError[]): DetectedGrammarError[] => {
+    const mergePhonemeErrorsIntoList = (
+      baseList: DetectedGrammarError[],
+      phonemeAudit: PhonemeAssessmentResult | null
+    ): DetectedGrammarError[] => {
       const merged = [...baseList];
       if (phonemeAudit && phonemeAudit.phonemeErrors.length > 0) {
         phonemeAudit.phonemeErrors.forEach((pErr) => {
@@ -1721,6 +1734,14 @@ export default async function handler(req: Request) {
     // 🎯 NHÁNH 1: TRẠM 1 - PRONUNCIATION LAB
     // =========================================================================
     if (stationType === 'STATION_1' && targetPrompt) {
+      const phonemeAudit = await analyzePhonemeLevelFromAudio(
+        audioBase64,
+        mimeType,
+        transcript,
+        targetPrompt,
+        cefrLevel,
+        geminiApiKey
+      );
       const isMinimalPairDrill = cleanPrompt.includes('/');
 
       if (isMinimalPairDrill) {
@@ -1797,7 +1818,7 @@ export default async function handler(req: Request) {
         }
       }
 
-      const s1Errors = mergePhonemeErrorsIntoList([]);
+      const s1Errors = mergePhonemeErrorsIntoList([], phonemeAudit);
       return new Response(
         JSON.stringify({
           score: calculatedScore,
@@ -1831,6 +1852,14 @@ export default async function handler(req: Request) {
     // 👻 NHÁNH 2: TRẠM 3 - GHOST STATION (SHADOWING ECHO CHUYÊN SÂU & ĐO NGỮ ĐIỆU)
     // =========================================================================
     } else if (stationType === 'STATION_3') {
+      const phonemeAudit = await analyzePhonemeLevelFromAudio(
+        audioBase64,
+        mimeType,
+        transcript,
+        targetPrompt,
+        cefrLevel,
+        geminiApiKey
+      );
       const targetWords = cleanPrompt.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
       let matchedCount = 0;
       targetWords.forEach((w: string) => {
@@ -1865,7 +1894,7 @@ export default async function handler(req: Request) {
       const s3FinalPron = phonemeAudit
         ? Math.round(s3LexicalPron * 0.55 + phonemeAudit.phonemeAccuracyScore * 0.45)
         : s3LexicalPron;
-      const s3Errors = mergePhonemeErrorsIntoList([]);
+      const s3Errors = mergePhonemeErrorsIntoList([], phonemeAudit);
 
       return new Response(
         JSON.stringify({
@@ -1916,7 +1945,7 @@ export default async function handler(req: Request) {
             isWin: false,
             errorWords: [],
             wordAnalysis: [],
-            phonemeAnalysis: phonemeAudit,
+            phonemeAnalysis: null,
             provider: providerUsed,
             criteria: { pronunciation: 30, intonation: 30, vocabulary: 30, grammar: 30, fluency: 30, content: 20 }
           }),
@@ -1925,6 +1954,59 @@ export default async function handler(req: Request) {
       }
 
       const topicCheck = evaluateTopicRelevance(transcript, targetPrompt);
+      const hasMainVerbS4 = hasSentenceMainVerb(diagnostics.effectiveWords);
+
+      let errorWordsList: DetectedGrammarError[] = scanComprehensiveGrammarErrors(
+        spokenWords,
+        transcript.toLowerCase(),
+        targetPrompt.toLowerCase(),
+        true,
+        []
+      );
+      const fragmentErrsS4 = detectSentenceFragments(transcript, spokenWords);
+      fragmentErrsS4.forEach((fErr) => {
+        if (!errorWordsList.some((e) => e.wordIndex === fErr.wordIndex)) {
+          errorWordsList.push(fErr);
+        }
+      });
+
+      const hasFragmentS4 = fragmentErrsS4.length > 0;
+      let grammarScore = (!hasMainVerbS4 || hasFragmentS4) ? 48 : 80;
+      let vocabScore = wordCount < 8
+        ? Math.min(40, wordCount * 5)
+        : Math.min(95, Math.round(diagnostics.ttrScore * 0.85 + diagnostics.academicConnectorCount * 4));
+      let contentScore = wordCount < 8 ? Math.min(35, wordCount * 4) : topicCheck.relevanceScore;
+
+      // Chạy song song Gemini IPA Audit + LLM Evaluator để giảm một nửa độ trễ
+      const [phonemeAudit, parsed] = await Promise.all([
+        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey),
+        callMultiProviderEvaluator(
+          groqKeys,
+          geminiApiKey,
+          `You are an expert Cambridge/IELTS speaking examiner evaluating a CEFR ${cefrLevel} student on a speaking prompt.
+${getCefrGrammarRubricInstruction(cefrLevel)}
+CRITICAL CHECKS:
+1. Evaluate semantic relevance against the prompt topic/scenario ("${targetPrompt}"). Only set "is_off_topic": true if the student speaks about a completely unrelated subject, gives a silly/nonsensical filler answer, or produces garbled nonsense.
+2. Use the FULL 45-98 scoring range honestly. Do NOT default all passing answers to 89.
+3. Catch ALL spoken errors including Sentence Fragments (missing subject/main verb or standalone dependent clauses), uncountable plurals, missing "to be", wrong prepositions/articles, double conjunctions, and wrong tenses.
+4. For every mistake in "detected_errors", set "word" to the EXACT single offending word from the transcript.
+Return JSON ONLY:
+{
+  "vocab_score": number,
+  "grammar_score": number,
+  "content_score": number,
+  "is_off_topic": boolean,
+  "advanced_structures_used": ["e.g. Conditional Type 2"],
+  "detected_errors": [
+    { "word": "exact_single_wrong_word", "correction": "better_word", "reason": "Lý do bằng tiếng Việt chỉ rõ lỗi ngữ pháp/câu thiếu thành phần/phát âm" }
+  ],
+  "feedback_vi": "Nhận xét sư phạm tiếng Việt sắc bén 1-2 câu"
+}`,
+          `Prompt: "${targetPrompt}"\nStudent (${wordCount} original student words, WPM: ${diagnostics.wpm ?? 'N/A'}, fillers: ${diagnostics.fillerCount}): "${transcript}"`,
+          480
+        ),
+      ]);
+
       const prosodyEval = evaluateProsodyScore(
         studentPitchData,
         referencePitchData,
@@ -1932,7 +2014,7 @@ export default async function handler(req: Request) {
         phonemeAudit?.phonemeAccuracyScore ?? null,
         acousticQualityBonus
       );
-      const hasMainVerbS4 = hasSentenceMainVerb(diagnostics.effectiveWords);
+      const intonationScore = prosodyEval.score;
 
       let baseFluency = Math.min(95, Math.max(30, wordCount * 3));
       if (diagnostics.wpm !== null) {
@@ -1955,56 +2037,8 @@ export default async function handler(req: Request) {
         basePronunciation = Math.min(48, basePronunciation);
       }
 
-      let errorWordsList: DetectedGrammarError[] = scanComprehensiveGrammarErrors(
-        spokenWords,
-        transcript.toLowerCase(),
-        targetPrompt.toLowerCase(),
-        true,
-        []
-      );
-      const fragmentErrsS4 = detectSentenceFragments(transcript, spokenWords);
-      fragmentErrsS4.forEach((fErr) => {
-        if (!errorWordsList.some((e) => e.wordIndex === fErr.wordIndex)) {
-          errorWordsList.push(fErr);
-        }
-      });
-
-      const hasFragmentS4 = fragmentErrsS4.length > 0;
-      let grammarScore = (!hasMainVerbS4 || hasFragmentS4) ? 48 : 80;
-      let vocabScore = wordCount < 8
-        ? Math.min(40, wordCount * 5)
-        : Math.min(95, Math.round(diagnostics.ttrScore * 0.85 + diagnostics.academicConnectorCount * 4));
-      let contentScore = wordCount < 8 ? Math.min(35, wordCount * 4) : topicCheck.relevanceScore;
-      let intonationScore = prosodyEval.score;
-
       let dynamicFeedback = '';
       let isOffTopicFinal = topicCheck.isOffTopic;
-
-      const parsed = await callMultiProviderEvaluator(
-        groqKeys,
-        geminiApiKey,
-        `You are an expert Cambridge/IELTS speaking examiner evaluating a CEFR ${cefrLevel} student on a speaking prompt.
-${getCefrGrammarRubricInstruction(cefrLevel)}
-CRITICAL CHECKS:
-1. Evaluate semantic relevance against the prompt topic/scenario ("${targetPrompt}"). Only set "is_off_topic": true if the student speaks about a completely unrelated subject, gives a silly/nonsensical filler answer, or produces garbled nonsense.
-2. Use the FULL 45-98 scoring range honestly. Do NOT default all passing answers to 89.
-3. Catch ALL spoken errors including Sentence Fragments (missing subject/main verb or standalone dependent clauses), uncountable plurals, missing "to be", wrong prepositions/articles, double conjunctions, and wrong tenses.
-4. For every mistake in "detected_errors", set "word" to the EXACT single offending word from the transcript.
-Return JSON ONLY:
-{
-  "vocab_score": number,
-  "grammar_score": number,
-  "content_score": number,
-  "is_off_topic": boolean,
-  "advanced_structures_used": ["e.g. Conditional Type 2"],
-  "detected_errors": [
-    { "word": "exact_single_wrong_word", "correction": "better_word", "reason": "Lý do bằng tiếng Việt chỉ rõ lỗi ngữ pháp/câu thiếu thành phần/phát âm" }
-  ],
-  "feedback_vi": "Nhận xét sư phạm tiếng Việt sắc bén 1-2 câu"
-}`,
-        `Prompt: "${targetPrompt}"\nStudent (${wordCount} original student words, WPM: ${diagnostics.wpm ?? 'N/A'}, fillers: ${diagnostics.fillerCount}): "${transcript}"`,
-        480
-      );
 
       if (parsed) {
         if (typeof parsed.is_off_topic === 'boolean') {
@@ -2038,7 +2072,7 @@ Return JSON ONLY:
 
       const effectiveErrorPenalty = Math.min(32, Math.round((errorWordsList.length / Math.max(15, wordCount)) * 130));
       const finalGrammar = Math.max(35, grammarScore - effectiveErrorPenalty);
-      const mergedDisplayErrors = mergePhonemeErrorsIntoList(errorWordsList);
+      const mergedDisplayErrors = mergePhonemeErrorsIntoList(errorWordsList, phonemeAudit);
       const finalPronunciation = mergedDisplayErrors.length > 0
         ? Math.max(45, basePronunciation - Math.min(18, Math.round((mergedDisplayErrors.length / Math.max(15, wordCount)) * 80)))
         : basePronunciation;
@@ -2066,6 +2100,8 @@ Return JSON ONLY:
         calculatedScore = Math.min(38, calculatedScore);
       } else if (wordCount < 14) {
         calculatedScore = Math.min(58, calculatedScore);
+      } else {
+        calculatedScore = applyCefrDifficultyCap(calculatedScore, cefrLevel);
       }
 
       if (!dynamicFeedback) {
@@ -2081,7 +2117,7 @@ Return JSON ONLY:
         } else if (calculatedScore >= 85) {
           dynamicFeedback = `🚀 Phản xạ xuất sắc và tự nhiên! Câu trả lời triển khai sâu sắc, đúng trọng tâm [${cefrLevel}].`;
         } else {
-          dynamicFeedback = `👌 Phản hồi đạt yêu cầu cơ bản, hãy cố gắng mở rộng thêm chi tiết và từ vựng học thuật để nâng cao điểm số.`;
+          dynamicFeedback = `👌 Phản hồi đạt yêu cầu cơ bản [${cefrLevel}], hãy cố gắng mở rộng thêm chi tiết và từ vựng học thuật để nâng cao điểm số.`;
         }
       }
 
@@ -2149,7 +2185,7 @@ Return JSON ONLY:
             isWin: false,
             errorWords: [],
             wordAnalysis: [],
-            phonemeAnalysis: phonemeAudit,
+            phonemeAnalysis: null,
             provider: providerUsed,
             criteria: { pronunciation: 30, intonation: 30, vocabulary: 30, grammar: 30, fluency: 30, content: 20 }
           }),
@@ -2173,13 +2209,6 @@ Return JSON ONLY:
         /\bmight\s+have\b/.test(lowerTranscript);
 
       const topicCheck = evaluateTopicRelevance(transcript, targetPrompt);
-      const prosodyEval = evaluateProsodyScore(
-        studentPitchData,
-        referencePitchData,
-        diagnostics,
-        phonemeAudit?.phonemeAccuracyScore ?? null,
-        acousticQualityBonus
-      );
 
       let errorWordsList: DetectedGrammarError[] = scanComprehensiveGrammarErrors(
         spokenWords,
@@ -2259,28 +2288,15 @@ Return JSON ONLY:
       }
 
       const hasNoErrors = errorWordsList.length === 0;
-
-      let pronunciationScore = hasNoErrors
-        ? Math.min(98, Math.max(70, 74 + acousticQualityBonus * 1.4))
-        : Math.max(52, 74 + acousticQualityBonus - Math.min(18, Math.round((errorWordsList.length / Math.max(12, wordCount)) * 80)));
-      if (phonemeAudit) {
-        pronunciationScore = Math.round(pronunciationScore * 0.45 + phonemeAudit.phonemeAccuracyScore * 0.55);
-      }
-      if (diagnostics.isMumbledOrNoisy) {
-        pronunciationScore = Math.min(48, pronunciationScore);
-      }
-
-      const intonationScore = prosodyEval.score;
+      const proportionalGrammarDeduction = Math.min(38, Math.round((errorWordsList.length / Math.max(12, wordCount)) * 150));
+      const targetFullWords = diagnostics.wpmBenchmark.targetMinWords;
+      const targetMinWords = Math.max(20, Math.round(targetFullWords * 0.55));
+      const cefrCompleteness = Math.min(1.15, wordCount / targetFullWords);
 
       let baseGrammar: number;
       let baseVocab: number;
       let baseContent: number;
       let baseFluency: number;
-
-      const proportionalGrammarDeduction = Math.min(38, Math.round((errorWordsList.length / Math.max(12, wordCount)) * 150));
-      const targetFullWords = diagnostics.wpmBenchmark.targetMinWords;
-      const targetMinWords = Math.max(20, Math.round(targetFullWords * 0.55));
-      const cefrCompleteness = Math.min(1.15, wordCount / targetFullWords);
 
       if (isCompletelyOffTopic || diagnostics.isParroting) {
         baseContent = 15;
@@ -2333,15 +2349,13 @@ Return JSON ONLY:
         baseFluency = Math.max(30, baseFluency - Math.round(diagnostics.disfluencyRatio * 65));
       }
 
-      let grammarScore = baseGrammar;
-      let vocabScore = baseVocab;
-      let contentScore = baseContent;
-      let fluencyScore = baseFluency;
-
-      const parsed = await callMultiProviderEvaluator(
-        groqKeys,
-        geminiApiKey,
-        `You are a strict, authoritative Cambridge & IELTS Speaking Examiner evaluating a CEFR ${cefrLevel} student.
+      // Chạy song song Gemini IPA Audit + LLM Evaluator để tăng tốc độ phản hồi
+      const [phonemeAudit, parsed] = await Promise.all([
+        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey),
+        callMultiProviderEvaluator(
+          groqKeys,
+          geminiApiKey,
+          `You are a strict, authoritative Cambridge & IELTS Speaking Examiner evaluating a CEFR ${cefrLevel} student.
 Target Prompt/Context: "${targetPrompt}".
 
 ${getCefrGrammarRubricInstruction(cefrLevel)}
@@ -2371,9 +2385,34 @@ Return JSON ONLY:
   ],
   "feedback_vi": "Nhận xét tiếng Việt cá nhân hóa 1-2 câu chỉ rõ ưu điểm về từ vựng/ý tưởng và các lỗi cụ thể cần sửa"
 }`,
-        `CEFR Level: ${cefrLevel} (Target min ${targetMinWords} words, full ${targetFullWords} words)\nScenario & Reference: "${targetPrompt || 'General speaking context'}"\nStudent verbatim transcript (${wordCount} original student words, WPM: ${diagnostics.wpm ?? 'N/A'}, fillers: ${diagnostics.fillerCount}, TTR: ${diagnostics.ttrScore}%): "${transcript}"`,
-        650
+          `CEFR Level: ${cefrLevel} (Target min ${targetMinWords} words, full ${targetFullWords} words)\nScenario & Reference: "${targetPrompt || 'General speaking context'}"\nStudent verbatim transcript (${wordCount} original student words, WPM: ${diagnostics.wpm ?? 'N/A'}, fillers: ${diagnostics.fillerCount}, TTR: ${diagnostics.ttrScore}%): "${transcript}"`,
+          650
+        ),
+      ]);
+
+      const prosodyEval = evaluateProsodyScore(
+        studentPitchData,
+        referencePitchData,
+        diagnostics,
+        phonemeAudit?.phonemeAccuracyScore ?? null,
+        acousticQualityBonus
       );
+      const intonationScore = prosodyEval.score;
+
+      let pronunciationScore = hasNoErrors
+        ? Math.min(98, Math.max(70, 74 + acousticQualityBonus * 1.4))
+        : Math.max(52, 74 + acousticQualityBonus - Math.min(18, Math.round((errorWordsList.length / Math.max(12, wordCount)) * 80)));
+      if (phonemeAudit) {
+        pronunciationScore = Math.round(pronunciationScore * 0.45 + phonemeAudit.phonemeAccuracyScore * 0.55);
+      }
+      if (diagnostics.isMumbledOrNoisy) {
+        pronunciationScore = Math.min(48, pronunciationScore);
+      }
+
+      let grammarScore = baseGrammar;
+      let vocabScore = baseVocab;
+      let contentScore = baseContent;
+      let fluencyScore = baseFluency;
 
       if (parsed) {
         if (typeof parsed.is_off_topic === 'boolean') {
@@ -2437,7 +2476,7 @@ Return JSON ONLY:
         ? Math.min(grammarScore, Math.max(40, 84 - proportionalGrammarDeduction))
         : grammarScore;
 
-      const mergedDisplayErrors = mergePhonemeErrorsIntoList(errorWordsList);
+      const mergedDisplayErrors = mergePhonemeErrorsIntoList(errorWordsList, phonemeAudit);
       const cappedPronunciation = mergedDisplayErrors.length > 0
         ? Math.min(pronunciationScore, Math.max(46, 86 - Math.min(18, Math.round((mergedDisplayErrors.length / Math.max(12, wordCount)) * 80))))
         : pronunciationScore;
@@ -2457,7 +2496,7 @@ Return JSON ONLY:
         )
       );
 
-      // Khóa trần điểm theo độ dài thực chất (chặn câu ngắn tầm bậy đạt 88đ)
+      // Khóa trần điểm theo độ dài thực chất & cấp độ CEFR của đề bài
       if (isCompletelyOffTopic) {
         calculatedScore = Math.min(42, calculatedScore);
       } else if (diagnostics.isParroting) {
@@ -2467,7 +2506,9 @@ Return JSON ONLY:
       } else if (wordCount < 18) {
         calculatedScore = Math.min(62, calculatedScore);
       } else if (wordCount < 28 && calculatedScore > 76) {
-        calculatedScore = 76;
+        calculatedScore = applyCefrDifficultyCap(76, cefrLevel);
+      } else {
+        calculatedScore = applyCefrDifficultyCap(calculatedScore, cefrLevel);
       }
 
       if (!dynamicFeedback) {
@@ -2490,7 +2531,7 @@ Return JSON ONLY:
         } else if (isIncompleteSentence) {
           dynamicFeedback = `⚠️ Câu nói bị ngắt cụt ở cuối ("${lastWord}"). Hãy hoàn thành trọn vẹn ý của câu!`;
         } else if (wordCount < targetMinWords) {
-          dynamicFeedback = `💡 Bài nói đúng hướng (${wordCount}/${targetMinWords} từ chuẩn ${cefrLevel}) nhưng ý còn ngắn. Hãy bổ sung thêm lý do và ví dụ để đạt 80+ điểm!`;
+          dynamicFeedback = `💡 Bài nói đúng hướng (${wordCount}/${targetMinWords} từ chuẩn ${cefrLevel}) nhưng ý còn ngắn. Hãy bổ sung thêm lý do và ví dụ để đạt điểm cao hơn!`;
         } else if (calculatedScore >= 90) {
           dynamicFeedback = `🏆 Xuất sắc vượt chuẩn [${cefrLevel}]! Bài nói triển khai sâu sắc (${wordCount} từ, đa dạng từ vựng ${diagnostics.ttrScore}%), phát âm và ngữ pháp rất chuẩn xác.${advNote}`;
         } else if (calculatedScore >= 80) {
