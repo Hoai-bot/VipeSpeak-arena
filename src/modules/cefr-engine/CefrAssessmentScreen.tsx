@@ -344,6 +344,10 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
 
     const avgScore = Math.round(results.reduce((sum, r) => sum + r.score, 0) / results.length);
     const avgWpm = Math.round(results.reduce((sum, r) => sum + (r.wpm || 115), 0) / results.length);
+    const p1Score = Math.round(Number(results.find((r) => r.part === 1)?.score ?? results[0]?.score ?? avgScore));
+    const p2Score = Math.round(Number(results.find((r) => r.part === 2)?.score ?? results[1]?.score ?? avgScore));
+    const p3Score = Math.round(Number(results.find((r) => r.part === 3)?.score ?? results[2]?.score ?? avgScore));
+
     const cleanCode = studentCode.trim().toUpperCase().replace(/^SPEAK-/, '');
     const cleanName = studentName.trim();
 
@@ -378,7 +382,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
       await supabase.from('profiles').insert([profilePayload]);
     }
 
-    // 3. Lưu biên bản kiểm định vào bảng matches
+    // 3. Lưu biên bản kiểm định vào bảng matches theo mẫu điểm thành phần Part 1 / Part 2 / Part 3
     await supabase.from('matches').insert([
       {
         round_name: `CEFR Official Assessment (${lockedCefr.level})`,
@@ -393,10 +397,11 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         prompt_data: {
           motion_en: '3-Part Standardized CEFR Speaking Placement Test',
           parts: results,
+          avg_wpm: avgWpm,
         },
         ai_feedback: {
-          vi: `Chứng nhận đạt chuẩn CEFR ${lockedCefr.level} (${avgScore}/100đ) • Tốc độ trung bình: ${avgWpm} WPM.`,
-          en: `Certified CEFR Level ${lockedCefr.level} (${avgScore}/100) • Average fluency: ${avgWpm} WPM.`,
+          vi: `Chứng nhận đạt chuẩn CEFR ${lockedCefr.level} (${avgScore}/100đ) • Part 1: ${p1Score}đ, Part 2: ${p2Score}đ, Part 3: ${p3Score}đ.`,
+          en: `Certified CEFR Level ${lockedCefr.level} (${avgScore}/100) • Part 1: ${p1Score}, Part 2: ${p2Score}, Part 3: ${p3Score}.`,
         },
         live_status: 'FINISHED',
       },
