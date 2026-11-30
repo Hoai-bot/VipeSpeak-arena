@@ -7,8 +7,8 @@ function getSigningSecret(expectedPin: string): string {
 }
 
 function timingSafeCompare(a: string, b: string): boolean {
-  const hashA = crypto.createHash('sha256').update(a).digest();
-  const hashB = crypto.createHash('sha256').update(b).digest();
+  const hashA = new Uint8Array(crypto.createHash('sha256').update(a).digest());
+  const hashB = new Uint8Array(crypto.createHash('sha256').update(b).digest());
   return crypto.timingSafeEqual(hashA, hashB);
 }
 
