@@ -41,7 +41,7 @@ function getHigherCefr(a?: string, b?: string): string {
   const upB = String(b || '').toUpperCase();
   const rankA = CEFR_ORDER[upA] || 0;
   const rankB = CEFR_ORDER[upB] || 0;
-  if (rankA === 0 && rankB === 0) return 'B1';
+  if (rankA === 0 && rankB === 0) return 'A1';
   return rankA >= rankB ? upA : upB;
 }
 
@@ -121,6 +121,7 @@ export default function PlayerProfileScreen({
           .from('profiles')
           .select('*')
           .or(`student_code.ilike.${cleanCode},student_id.ilike.${cleanCode},speak_id.ilike.SPEAK-${cleanCode}`)
+          .order('updated_at', { ascending: false })
           .limit(1)
           .maybeSingle(),
         supabase
@@ -162,6 +163,11 @@ export default function PlayerProfileScreen({
             soloMatches[0]?.player1_name?.replace(/\s*\([^)]*\)\s*$/, '') ||
             cleanCode;
 
+          const resolvedBadgeTitle =
+            prof?.badge_title && String(prof.badge_title).includes('Chờ kiểm định')
+              ? prof.badge_title
+              : `${highestLevel} Certified Speaker`;
+
           const syncPayload = {
             student_code: cleanCode,
             student_id: cleanCode,
@@ -170,7 +176,7 @@ export default function PlayerProfileScreen({
             cefr_level: highestLevel,
             current_cefr: highestLevel,
             peak_score: Math.max(currentDbPeak, bestHistoryScore),
-            badge_title: `${highestLevel} Certified Speaker`,
+            badge_title: resolvedBadgeTitle,
           };
 
           if (prof?.id) {
@@ -268,7 +274,7 @@ export default function PlayerProfileScreen({
   );
   const effectiveCefrLevel = getHigherCefr(
     getHigherCefr(profileData?.current_cefr || profileData?.cefr_level, cefrExamMatch?.cefr_level),
-    peakScore > 0 ? scoreToCefrCode(peakScore) : 'B1'
+    peakScore > 0 ? scoreToCefrCode(peakScore) : 'A1'
   );
 
   const hasVarVerified = matchHistory.some((m) => m.live_status === 'VAR_VERIFIED');
@@ -288,6 +294,8 @@ export default function PlayerProfileScreen({
   const displayName =
     profileData?.full_name || resolvedMatchName || cleanSearch || 'Thí sinh VipeSpeak Arena';
   const fallbackInitial = displayName.charAt(0).toUpperCase();
+  const displayBadgeSubtitle =
+    profileData?.badge_title || `${effectiveCefrLevel} Certified Speaker`;
 
   return (
     <View style={styles.container}>
@@ -435,7 +443,7 @@ export default function PlayerProfileScreen({
                       </View>
                       <Text style={styles.playerName}>{displayName}</Text>
                       <Text style={styles.playerSub}>
-                        MSSV: {cleanSearch || 'N/A'} • 🏅 {`${effectiveCefrLevel} Certified Speaker`}
+                        MSSV: {cleanSearch || 'N/A'} • 🏅 {displayBadgeSubtitle}
                       </Text>
                     </View>
                   </View>
@@ -466,7 +474,7 @@ export default function PlayerProfileScreen({
                   </View>
                   <View style={styles.kpiCell}>
                     <Text style={styles.kpiLabel}>SỐ TRẬN</Text>
-                    <Text style={styles.kpiVal}>{totalMatches}</Text>
+                    <Text style={[styles.kpiVal, { color: '#FFFFFF' }]}>{totalMatches}</Text>
                   </View>
                   <View style={styles.kpiCell}>
                     <Text style={styles.kpiLabel}>TỐC ĐỘ TB</Text>
