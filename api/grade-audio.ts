@@ -33,7 +33,7 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
     id: 'vine_fine_french_suffix',
     pair: ['vine', 'fine'],
     trapKeywords: [
-      'vina', 'fina', 'vinay', 'finay', 'vienna', 
+      'vina', 'fina', 'vinay', 'finay', 'vienna',
       'venice', 'finer', 'vener', 'vi ne', 'phi ne'
     ],
     scoreCap: 60,
@@ -64,7 +64,7 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
     id: 'lead_read_confusion',
     pair: ['lead', 'read'],
     trapKeywords: [
-      'led', 'rid', 'red', 'lid', 'lit', 
+      'led', 'rid', 'red', 'lid', 'lit',
       'led rid', 'red rid', 'let read', 'let rid'
     ],
     scoreCap: 65,
@@ -157,6 +157,19 @@ function checkRateLimit(clientIp: string): { allowed: boolean; remaining: number
 
   bucket.count += 1;
   return { allowed: true, remaining: MAX_REQUESTS_PER_WINDOW - bucket.count };
+}
+
+// =========================================================================
+// ⏱️ FETCH CÓ TIMEOUT CHỐNG TREO KHI NỘP BÀI RELAY / MẠNG CHẬM
+// =========================================================================
+async function fetchWithTimeout(url: string, options: RequestInit, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 // =========================================================================
@@ -258,7 +271,7 @@ Return ONLY valid JSON:
   ]
 }`;
 
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`,
       {
         method: 'POST',
@@ -278,7 +291,8 @@ Return ONLY valid JSON:
             responseMimeType: 'application/json'
           }
         })
-      }
+      },
+      12000
     );
 
     if (!res.ok) return null;
@@ -317,7 +331,7 @@ async function transcribeAudioWithFallback(
   geminiApiKey: string
 ): Promise<TranscriptionMetadata> {
   const verbatimPrompt =
-    'Transcribe strictly verbatim as spoken including filler words (uh, um, er, ah) and stutters. Do NOT auto-correct grammar, wrong tenses (like "I buy yesterday", "I leave", "while I am reading", "when I will go"), uncountable plurals ("are works", "personal uses", "informations"), missing third-person singular -s/-es, missing past tense -ed, wrong past participles, missing prepositions/articles ("go the website", "open account", "want buy"), or mispronounced words.';
+    'Transcribe strictly verbatim as spoken including filler words (uh, um, er, ah) and stutters. Do NOT auto-correct grammar, sentence fragments, wrong tenses (like "I buy yesterday", "I leave", "while I am reading", "when I will go"), uncountable plurals ("are works", "personal uses", "informations"), missing third-person singular -s/-es, missing past tense -ed, wrong past participles, missing prepositions/articles ("go the website", "open account", "want buy"), or mispronounced words.';
 
   let lastGroqError = '';
 
@@ -331,11 +345,15 @@ async function transcribeAudioWithFallback(
       whisperFormData.append('response_format', 'verbose_json');
       whisperFormData.append('prompt', verbatimPrompt);
 
-      const whisperResponse = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${apiKey}` },
-        body: whisperFormData,
-      });
+      const whisperResponse = await fetchWithTimeout(
+        'https://api.groq.com/openai/v1/audio/transcriptions',
+        {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${apiKey}` },
+          body: whisperFormData,
+        },
+        12000
+      );
 
       if (whisperResponse.ok) {
         const whisperData = await whisperResponse.json();
@@ -391,8 +409,8 @@ async function transcribeAudioWithFallback(
         continue;
       }
     } catch (err: any) {
-      lastGroqError = err?.message || 'Network error on Groq Whisper';
-      console.warn(`Groq Whisper key #${idx + 1} network exception, rotating...`, err);
+      lastGroqError = err?.message || 'Network/Timeout error on Groq Whisper';
+      console.warn(`Groq Whisper key #${idx + 1} exception/timeout, rotating...`, err);
     }
   }
 
@@ -401,7 +419,7 @@ async function transcribeAudioWithFallback(
     try {
       const geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
       for (const gModel of geminiModels) {
-        const geminiRes = await fetch(
+        const geminiRes = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent?key=${geminiApiKey}`,
           {
             method: 'POST',
@@ -411,7 +429,7 @@ async function transcribeAudioWithFallback(
                 {
                   parts: [
                     {
-                      text: `Listen to this student's English speech recording and transcribe it STRICTLY VERBATIM word-for-word (including filler words like uh, um, er, and stutters). Do NOT fix grammar errors, missing verb endings (-s, -ed), wrong tenses, missing prepositions/articles, or mispronounced words. Estimate total spoken duration in seconds and longest mid-speech pause in seconds. Return JSON ONLY: {"transcript": "exact verbatim text", "clarity_confidence": 0.0_to_1.0, "duration_sec": number, "max_pause_sec": number}`
+                      text: `Listen to this student's English speech recording and transcribe it STRICTLY VERBATIM word-for-word (including filler words like uh, um, er, and stutters). Do NOT fix grammar errors, incomplete sentence fragments, missing verb endings (-s, -ed), wrong tenses, missing prepositions/articles, or mispronounced words. Estimate total spoken duration in seconds and longest mid-speech pause in seconds. Return JSON ONLY: {"transcript": "exact verbatim text", "clarity_confidence": 0.0_to_1.0, "duration_sec": number, "max_pause_sec": number}`
                     },
                     {
                       inline_data: {
@@ -427,7 +445,8 @@ async function transcribeAudioWithFallback(
                 responseMimeType: 'application/json'
               }
             })
-          }
+          },
+          14000
         );
 
         if (geminiRes.ok) {
@@ -534,7 +553,7 @@ function analyzeSpeechDiagnostics(
   const isTooSlow = wpm !== null && wpm < wpmBenchmark.minAcceptable && effectiveWordCount >= 6;
   const hasLongPause = meta.maxPauseSec > 2.6;
 
-  // 2. Chống đọc lặp nguyên văn đề bài (Prompt Parroting Detector & Trừ từ đọc lại câu hỏi)
+  // Chống đọc lặp nguyên văn đề bài (Prompt Parroting Detector & Trừ từ đọc lại câu hỏi)
   const cleanScenarioPrompt = targetPrompt
     .replace(/Reference\s+English\s+Sample\s*:[\s\S]*/gi, ' ')
     .replace(/Context\s*\(VI\)\s*:[^|]*/gi, ' ')
@@ -545,7 +564,6 @@ function analyzeSpeechDiagnostics(
     .split(/\s+/)
     .filter(Boolean);
 
-  // Loại bỏ các câu hỏi mở đầu hội thoại phổ biến khỏi phần đếm độ dài câu trả lời
   const strippedAnswerText = meta.transcript
     .toLowerCase()
     .replace(/what\s+(do|did)\s+you\s+(use\s+to\s+)?do\s+(in\s+the\s+(past|bath)|when\s+you\s+were\s+younger)?\s*(that\s+you\s+don'?t\s*(do\s+now)?)?\??/gi, ' ')
@@ -580,7 +598,7 @@ function analyzeSpeechDiagnostics(
   }
   const isParroting = parrotingRatio >= 0.55 || (effectiveWordCount >= 8 && netOriginalWordCount < 5);
 
-  // 3. Đo độ đa dạng từ vựng thực chất (TTR - Type-Token Ratio) & Academic Connectors
+  // Đo độ đa dạng từ vựng thực chất (TTR) & Academic Connectors
   const stopWords = new Set(['the', 'a', 'an', 'is', 'are', 'was', 'were', 'to', 'of', 'in', 'on', 'at', 'for', 'and', 'it', 'i', 'we', 'my', 'our']);
   const contentTokens = effectiveWords.filter((w) => !stopWords.has(w) && w.length >= 3);
   const uniqueContentTokens = new Set(contentTokens);
@@ -599,8 +617,11 @@ function analyzeSpeechDiagnostics(
     if (academicConnectors.has(tok)) academicConnectorCount++;
   });
 
-  // 4. Kiểm tra nhiễu âm thanh / nói lầm bầm
-  const isMumbledOrNoisy = meta.noSpeechProb > 0.6 || meta.compressionRatio > 2.45 || meta.avgLogprob < -0.88;
+  // Nới ngưỡng cho Android Xiaomi (MIUI/HyperOS AGC) để không phạt oan bài nói rõ chữ nhưng logprob thấp
+  const isMumbledOrNoisy =
+    (meta.noSpeechProb > 0.78 && effectiveWordCount < 6) ||
+    meta.compressionRatio > 2.65 ||
+    (meta.avgLogprob < -1.15 && effectiveWordCount < 8);
 
   const diagnosticNotes: string[] = [];
   if (isParroting) {
@@ -711,7 +732,7 @@ export function evaluateProsodyScore(
 }
 
 // =========================================================================
-// 🎯 BỘ KIỂM ĐỊNH ĐỘ KHỚP CHỦ ĐỀ LINH HOẠT
+// 🎯 BỘ KIỂM ĐỊNH ĐỘ KHỚP CHỦ ĐỀ CHẶT CHẼ (CHỐNG NÓI TẦM BẬY / LẠC ĐỀ)
 // =========================================================================
 export interface TopicRelevanceResult {
   isOffTopic: boolean;
@@ -806,9 +827,9 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
   const isSemanticDomainMatch = isEcommerceOrBookingFlow || isCareerOrJobTopic || isPastActionsOrExperiencesTopic;
 
   const isOffTopic =
-    !isSemanticDomainMatch &&
-    ((studentKeywords.length >= 10 && matchRatio < 0.2) ||
-      (isPersonalMajorStory && matchRatio < 0.35));
+    (studentKeywords.length >= 6 && matchRatio < 0.25 && !isSemanticDomainMatch) ||
+    (isSemanticDomainMatch && matchRatio < 0.15) ||
+    (isPersonalMajorStory && matchRatio < 0.35);
 
   if (isOffTopic) {
     const expectedList = promptKeywords.slice(0, 4).join(', ');
@@ -833,7 +854,7 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
 }
 
 // =========================================================================
-// 🔍 HÀM BỔ TRỢ: KIỂM TRA ĐỘNG TỪ CHÍNH, CHIA ĐỘNG TỪ & TÔ MÀU TỪNG TỪ
+// 🔍 HÀM BỔ TRỢ: KIỂM TRA ĐỘNG TỪ CHÍNH, SENTENCE FRAGMENT & TÔ MÀU TỪNG TỪ
 // =========================================================================
 export interface DetectedGrammarError {
   word: string;
@@ -843,32 +864,136 @@ export interface DetectedGrammarError {
 }
 
 function hasSentenceMainVerb(spokenWords: string[]): boolean {
-  const commonVerbs = new Set([
-    'is', 'am', 'are', 'was', 'were', 'be', 'been', 'have', 'has', 'had', 'do', 'does', 'did',
-    'can', 'could', 'will', 'would', 'should', 'may', 'might', 'must', 'make', 'makes', 'made',
-    'help', 'helps', 'helped', 'save', 'saves', 'saved', 'store', 'stores', 'stored',
-    'allow', 'allows', 'allowed', 'cost', 'costs', 'need', 'needs', 'needed', 'want', 'wants',
-    'think', 'thinks', 'thought', 'believe', 'believes', 'use', 'uses', 'used', 'work', 'works',
-    'improve', 'improves', 'improved', 'reduce', 'reduces', 'reduced', 'provide', 'provides',
-    'process', 'processes', 'manage', 'manages', 'find', 'finds', 'found', 'give', 'gives',
-    'take', 'takes', 'took', 'get', 'gets', 'got', 'go', 'goes', 'went', 'come', 'comes', 'came',
-    'say', 'says', 'said', 'know', 'knows', 'knew', 'see', 'sees', 'saw', 'like', 'likes', 'love', 'loves', 'loved',
-    'buy', 'buys', 'bought', 'spend', 'spends', 'spent', 'order', 'orders', 'ordered', 'pay', 'pays', 'paid',
-    'pick', 'picks', 'picked', 'compare', 'compares', 'compared', 'select', 'selects', 'selected',
-    'enter', 'enters', 'entered', 'download', 'downloads', 'downloaded', 'book', 'books', 'booked',
-    'choose', 'chooses', 'chose', 'visit', 'visits', 'visited', 'learn', 'learns', 'learned',
-    'meet', 'meets', 'met', 'clean', 'cleans', 'cleaned', 'travel', 'travels', 'traveled',
-    'cook', 'cooks', 'cooked', 'watch', 'watches', 'watched', 'play', 'plays', 'played', 'read', 'ride', 'rode'
+  const finiteAuxiliaryOrCoreVerbs = new Set([
+    'is', 'am', 'are', 'was', 'were', 'have', 'has', 'had', 'do', 'does', 'did',
+    'can', 'could', 'will', 'would', 'should', 'may', 'might', 'must',
+    'went', 'came', 'saw', 'took', 'made', 'got', 'gave', 'found', 'told', 'met',
+    'bought', 'spent', 'ate', 'drank', 'wrote', 'spoke', 'chose', 'left', 'lost', 'forgot'
   ]);
 
-  return spokenWords.some((w, idx) => {
-    if (commonVerbs.has(w)) return true;
-    if (w.endsWith('ed') && w.length > 4 && idx < spokenWords.length - 1) {
-      return false;
+  const dualNounOrVerb = new Set([
+    'work', 'works', 'help', 'helps', 'visit', 'visits', 'travel', 'travels',
+    'cook', 'cooks', 'shop', 'shops', 'store', 'stores', 'order', 'orders',
+    'book', 'books', 'plan', 'plans', 'study', 'studies', 'love', 'loves', 'like', 'likes'
+  ]);
+
+  const subjectPronouns = new Set(['i', 'you', 'we', 'they', 'he', 'she', 'it', 'there', 'this', 'that', 'who', 'which']);
+
+  const commonVerbs = new Set([
+    ...finiteAuxiliaryOrCoreVerbs,
+    'make', 'makes', 'help', 'helps', 'helped', 'save', 'saves', 'saved',
+    'allow', 'allows', 'allowed', 'cost', 'costs', 'need', 'needs', 'needed', 'want', 'wants', 'wanted',
+    'think', 'thinks', 'thought', 'believe', 'believes', 'use', 'uses', 'used', 'work', 'works', 'worked',
+    'improve', 'improves', 'improved', 'reduce', 'reduces', 'reduced', 'provide', 'provides',
+    'manage', 'manages', 'find', 'finds', 'give', 'gives', 'take', 'takes', 'get', 'gets',
+    'go', 'goes', 'come', 'comes', 'say', 'says', 'said', 'know', 'knows', 'knew', 'see', 'sees',
+    'like', 'likes', 'liked', 'love', 'loves', 'loved', 'buy', 'buys', 'spend', 'spends',
+    'order', 'orders', 'ordered', 'pay', 'pays', 'paid', 'pick', 'picks', 'picked',
+    'compare', 'compares', 'compared', 'select', 'selects', 'selected', 'enter', 'enters',
+    'download', 'downloads', 'book', 'books', 'booked', 'choose', 'chooses', 'visit', 'visits', 'visited',
+    'learn', 'learns', 'learned', 'meet', 'meets', 'clean', 'cleans', 'cleaned',
+    'travel', 'travels', 'traveled', 'cook', 'cooks', 'cooked', 'watch', 'watches', 'watched',
+    'play', 'plays', 'played', 'read', 'ride', 'rode', 'enjoy', 'enjoys', 'enjoyed', 'prefer', 'prefers'
+  ]);
+
+  for (let idx = 0; idx < spokenWords.length; idx++) {
+    const w = spokenWords[idx];
+    const prev = idx > 0 ? spokenWords[idx - 1] : '';
+
+    if (finiteAuxiliaryOrCoreVerbs.has(w)) return true;
+
+    if (
+      dualNounOrVerb.has(w) &&
+      ['a', 'an', 'the', 'my', 'your', 'his', 'her', 'our', 'their', 'for', 'to', 'of', 'in', 'on', 'at'].includes(prev)
+    ) {
+      continue;
     }
-    if (w.endsWith('ed') && w.length > 4) return true;
-    return false;
-  });
+
+    if (prev === 'to' && !subjectPronouns.has(prev)) {
+      continue;
+    }
+
+    if (commonVerbs.has(w)) return true;
+    if (w.endsWith('ed') && w.length > 4 && idx === spokenWords.length - 1) return true;
+  }
+
+  return false;
+}
+
+// =========================================================================
+// 🧩 BỘ QUÉT CÂU THIẾU THÀNH PHẦN (SENTENCE FRAGMENT DETECTOR)
+// =========================================================================
+function detectSentenceFragments(
+  rawTranscript: string,
+  spokenWords: string[]
+): DetectedGrammarError[] {
+  const fragmentErrors: DetectedGrammarError[] = [];
+  const sentences = rawTranscript
+    .split(/[.!?]+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const subordinatingConjunctions = new Set([
+    'because', 'although', 'though', 'if', 'when', 'while', 'unless', 'since', 'whereas', 'whenever'
+  ]);
+
+  let tokenOffset = 0;
+
+  for (const sent of sentences) {
+    const sTokens = sent
+      .toLowerCase()
+      .replace(/[^a-z0-9\s']/g, ' ')
+      .split(/\s+/)
+      .filter(Boolean);
+
+    if (sTokens.length === 0) continue;
+
+    const firstWord = sTokens[0];
+    const secondWord = sTokens[1] || '';
+    const lastTokenIdx = Math.min(spokenWords.length - 1, tokenOffset + sTokens.length - 1);
+    const firstTokenIdx = Math.min(spokenWords.length - 1, tokenOffset);
+    const hasMainVerb = hasSentenceMainVerb(sTokens);
+
+    const startsWithSubordinator =
+      subordinatingConjunctions.has(firstWord) ||
+      (firstWord === 'even' && ['though', 'if'].includes(secondWord)) ||
+      (firstWord === 'so' && secondWord === 'that');
+
+    const hasCommaBreak = sent.includes(',');
+    const pronounCount = sTokens.filter((t) =>
+      ['i', 'you', 'we', 'they', 'he', 'she', 'it', 'there'].includes(t)
+    ).length;
+
+    // Dạng 1: Mệnh đề phụ thuộc đứng độc lập không có mệnh đề chính
+    if (startsWithSubordinator && !hasCommaBreak && pronounCount <= 1 && sTokens.length >= 3) {
+      fragmentErrors.push({
+        wordIndex: firstTokenIdx,
+        word: spokenWords[firstTokenIdx] || firstWord,
+        correction: `[Mệnh đề chính] + ${sent}`,
+        reason: `Lỗi câu thiếu thành phần (Sentence Fragment): Mệnh đề phụ thuộc bắt đầu bằng "${firstWord}" không thể đứng độc lập một mình; cần ghép thêm mệnh đề chính (Chủ ngữ + Động từ).`
+      });
+    }
+    // Dạng 2: Cụm giới từ / cụm danh từ / cụm V-ing đứng làm câu hoàn chỉnh (không có động từ chính chia thì)
+    else if (!hasMainVerb && sTokens.length >= 2) {
+      const targetIdx =
+        firstWord.endsWith('ing') ||
+        ['because', 'due', 'for', 'such', 'about', 'with', 'in', 'on', 'at'].includes(firstWord)
+          ? firstTokenIdx
+          : lastTokenIdx;
+      const targetWord = spokenWords[targetIdx] || sTokens[0];
+
+      fragmentErrors.push({
+        wordIndex: targetIdx,
+        word: targetWord,
+        correction: `${sent} [thêm Chủ ngữ + Động từ chính]`,
+        reason: `Lỗi câu thiếu thành phần (Sentence Fragment): Cụm "${sent}" mới chỉ là cụm từ/V-ing rời rạc, thiếu Chủ ngữ hoặc Động từ chính chia thì để tạo thành câu hoàn chỉnh.`
+      });
+    }
+
+    tokenOffset += sTokens.length;
+  }
+
+  return fragmentErrors;
 }
 
 function getThirdPersonForm(verb: string): string {
@@ -1251,17 +1376,20 @@ function scanComprehensiveGrammarErrors(
 // 🎓 MA TRẬN TIÊU CHÍ NGỮ PHÁP THEO CẤP ĐỘ CEFR (A1 -> C2)
 // =========================================================================
 function getCefrGrammarRubricInstruction(cefrLevel: string): string {
+  const fragmentRule = `
+- MANDATORY SENTENCE COMPLETENESS CHECK (ALL LEVELS): Strictly detect and flag any Sentence Fragments — utterances missing a main subject, missing a finite main verb (e.g., standalone noun phrases, prepositional phrases like "Because of the cold weather", or standalone -ing phrases like "Going to the night market"), or standalone dependent clauses starting with "because / although / when / if" without a main clause. Report each fragment in "detected_errors" and provide a complete full-sentence correction.`;
+
   switch (cefrLevel) {
     case 'A1':
     case 'A2':
       return `CEFR ${cefrLevel} (Elementary):
 - Focus on core accuracy: Present Simple (including 3rd-person singular -s/-es), Past Simple for completed past actions/incidents (e.g. "I bought a jacket yesterday", "I left my bag"), verb "to be" before adjectives/nouns ("she is a great..."), basic prepositions ("go to the", "spend money on", "interested in"), infinitive "to" ("want to buy"), and articles (a/an/the).
-- Catch mispronounced or garbled words that turn into nonsensical phrases (e.g., "present literature Chiffon King practitioner of verbatim", "she a hummer", "has black hair and eating"). If sentences are garbled or incoherent, score grammar_score <= 58 and content_score <= 55.`;
+- Catch mispronounced or garbled words that turn into nonsensical phrases. If sentences are garbled or incoherent, score grammar_score <= 58 and content_score <= 55.${fragmentRule}`;
     case 'B1':
     case 'B2':
       return `CEFR ${cefrLevel} (Intermediate / Upper-Intermediate):
 - Evaluate both foundational accuracy (uncountable nouns like "information", "equipment", "for work", "personal use"; missing prepositions/articles like "go the website", "open account", "want buy", "in shopping cart"; no double conjunctions within the SAME clause; "Sometime" vs "Sometimes"; -ed vs -ing adjectives; "didn't use to" vs "didn't used to") AND intermediate structures: Past Continuous vs. Past Simple, Present Perfect ("I have always loved...", "Yes, I have"), Conditional Type 1 & Type 2 ("If I had a chance..., it would be..."), Passive Voice, Relative Clauses, and Discourse Connectors ("Although...", "In contrast...", "Moreover...", "Overall...").
-- Use the FULL 45-98 scoring range: award 90-96 ONLY when a ${cefrLevel} response is fluent, coherent, well-developed (>= 85 words for B1, >= 105 words for B2) with varied vocabulary and strong discourse connectors; score choppy or garbled responses in the 55-76 range.`;
+- Use the FULL 45-98 scoring range: award 90-96 ONLY when a ${cefrLevel} response is fluent, coherent, well-developed (>= 85 words for B1, >= 105 words for B2) with varied vocabulary and strong discourse connectors; score choppy or garbled responses in the 55-76 range.${fragmentRule}`;
     case 'C1':
     case 'C2':
     default:
@@ -1276,7 +1404,7 @@ function getCefrGrammarRubricInstruction(cefrLevel: string): string {
   7. Cleft Sentences & Noun Clauses ("What matters most is...", "It is ... that...").
   8. Past Modals of Deduction ("must have + V3", "should have + V3").
 - Explicitly reward accurate use of these advanced structures in "advanced_structures_used" and NEVER misclassify Conditional Type 2/3, Inversion, Subjunctive, or Past Perfect as errors.
-- If a ${cefrLevel} speaker ONLY uses elementary simple sentences without any complex clauses, cap grammar_score at 68 and advise upgrading sentence complexity in feedback_vi.`;
+- If a ${cefrLevel} speaker ONLY uses elementary simple sentences without any complex clauses, cap grammar_score at 68 and advise upgrading sentence complexity in feedback_vi.${fragmentRule}`;
   }
 }
 
@@ -1294,22 +1422,26 @@ async function callMultiProviderEvaluator(
   for (const apiKey of groqKeys) {
     for (const modelName of groqModels) {
       try {
-        const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-          method: 'POST',
-          headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json'
+        const res = await fetchWithTimeout(
+          'https://api.groq.com/openai/v1/chat/completions',
+          {
+            method: 'POST',
+            headers: {
+              'Authorization': `Bearer ${apiKey}`,
+              'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+              model: modelName,
+              temperature: 0.15,
+              max_tokens: maxTokens,
+              messages: [
+                { role: 'system', content: systemPrompt },
+                { role: 'user', content: userPrompt }
+              ]
+            })
           },
-          body: JSON.stringify({
-            model: modelName,
-            temperature: 0.15,
-            max_tokens: maxTokens,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: userPrompt }
-            ]
-          })
-        });
+          10000
+        );
 
         if (res.ok) {
           const data = await res.json();
@@ -1325,7 +1457,7 @@ async function callMultiProviderEvaluator(
           break;
         }
       } catch (err) {
-        console.warn(`Groq LLM (${modelName}) exception, switching...`, err);
+        console.warn(`Groq LLM (${modelName}) exception/timeout, switching...`, err);
         break;
       }
     }
@@ -1335,7 +1467,7 @@ async function callMultiProviderEvaluator(
     const geminiModels = ['gemini-2.5-flash', 'gemini-2.0-flash'];
     for (const gModel of geminiModels) {
       try {
-        const gRes = await fetch(
+        const gRes = await fetchWithTimeout(
           `https://generativelanguage.googleapis.com/v1beta/models/${gModel}:generateContent?key=${geminiApiKey}`,
           {
             method: 'POST',
@@ -1355,7 +1487,8 @@ async function callMultiProviderEvaluator(
                 responseMimeType: 'application/json'
               }
             })
-          }
+          },
+          12000
         );
 
         if (gRes.ok) {
@@ -1380,8 +1513,8 @@ export default async function handler(req: Request) {
     return new Response(JSON.stringify({ error: 'Method not allowed' }), { status: 405 });
   }
 
-  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0].trim() || 
-                   req.headers.get('x-real-ip') || 
+  const clientIp = req.headers.get('x-forwarded-for')?.split(',')[0].trim() ||
+                   req.headers.get('x-real-ip') ||
                    'anonymous-client';
 
   const { allowed, remaining } = checkRateLimit(clientIp);
@@ -1822,13 +1955,6 @@ export default async function handler(req: Request) {
         basePronunciation = Math.min(48, basePronunciation);
       }
 
-      let grammarScore = hasMainVerbS4 ? 80 : 48;
-      let vocabScore = wordCount < 8
-        ? Math.min(40, wordCount * 5)
-        : Math.min(95, Math.round(diagnostics.ttrScore * 0.85 + diagnostics.academicConnectorCount * 4));
-      let contentScore = wordCount < 8 ? Math.min(35, wordCount * 4) : topicCheck.relevanceScore;
-      let intonationScore = prosodyEval.score;
-
       let errorWordsList: DetectedGrammarError[] = scanComprehensiveGrammarErrors(
         spokenWords,
         transcript.toLowerCase(),
@@ -1836,6 +1962,21 @@ export default async function handler(req: Request) {
         true,
         []
       );
+      const fragmentErrsS4 = detectSentenceFragments(transcript, spokenWords);
+      fragmentErrsS4.forEach((fErr) => {
+        if (!errorWordsList.some((e) => e.wordIndex === fErr.wordIndex)) {
+          errorWordsList.push(fErr);
+        }
+      });
+
+      const hasFragmentS4 = fragmentErrsS4.length > 0;
+      let grammarScore = (!hasMainVerbS4 || hasFragmentS4) ? 48 : 80;
+      let vocabScore = wordCount < 8
+        ? Math.min(40, wordCount * 5)
+        : Math.min(95, Math.round(diagnostics.ttrScore * 0.85 + diagnostics.academicConnectorCount * 4));
+      let contentScore = wordCount < 8 ? Math.min(35, wordCount * 4) : topicCheck.relevanceScore;
+      let intonationScore = prosodyEval.score;
+
       let dynamicFeedback = '';
       let isOffTopicFinal = topicCheck.isOffTopic;
 
@@ -1845,9 +1986,9 @@ export default async function handler(req: Request) {
         `You are an expert Cambridge/IELTS speaking examiner evaluating a CEFR ${cefrLevel} student on a speaking prompt.
 ${getCefrGrammarRubricInstruction(cefrLevel)}
 CRITICAL CHECKS:
-1. Evaluate semantic relevance against the prompt topic/scenario ("${targetPrompt}"), accepting personal examples, past habits/experiences ("used to..."), specific professions/jobs, online ticket/service booking, and synonyms. Only set "is_off_topic": true if the student speaks about a completely unrelated subject or produces incoherent/garbled nonsense.
+1. Evaluate semantic relevance against the prompt topic/scenario ("${targetPrompt}"). Only set "is_off_topic": true if the student speaks about a completely unrelated subject, gives a silly/nonsensical filler answer, or produces garbled nonsense.
 2. Use the FULL 45-98 scoring range honestly. Do NOT default all passing answers to 89.
-3. Catch ALL spoken errors (uncountable plurals like "are works"/"personal uses", missing "to be", wrong prepositions/articles, double conjunctions within the SAME clause, "Sometime" instead of "Sometimes", "didn't used to" -> "didn't use to", wrong tenses).
+3. Catch ALL spoken errors including Sentence Fragments (missing subject/main verb or standalone dependent clauses), uncountable plurals, missing "to be", wrong prepositions/articles, double conjunctions, and wrong tenses.
 4. For every mistake in "detected_errors", set "word" to the EXACT single offending word from the transcript.
 Return JSON ONLY:
 {
@@ -1857,7 +1998,7 @@ Return JSON ONLY:
   "is_off_topic": boolean,
   "advanced_structures_used": ["e.g. Conditional Type 2"],
   "detected_errors": [
-    { "word": "exact_single_wrong_word", "correction": "better_word", "reason": "Lý do bằng tiếng Việt chỉ rõ lỗi ngữ pháp/phát âm" }
+    { "word": "exact_single_wrong_word", "correction": "better_word", "reason": "Lý do bằng tiếng Việt chỉ rõ lỗi ngữ pháp/câu thiếu thành phần/phát âm" }
   ],
   "feedback_vi": "Nhận xét sư phạm tiếng Việt sắc bén 1-2 câu"
 }`,
@@ -1872,7 +2013,9 @@ Return JSON ONLY:
         if (typeof parsed.vocab_score === 'number') {
           vocabScore = isOffTopicFinal ? Math.min(25, parsed.vocab_score) : Math.round(parsed.vocab_score * 0.65 + vocabScore * 0.35);
         }
-        if (typeof parsed.grammar_score === 'number') grammarScore = parsed.grammar_score;
+        if (typeof parsed.grammar_score === 'number') {
+          grammarScore = hasFragmentS4 ? Math.min(parsed.grammar_score, 58) : parsed.grammar_score;
+        }
         if (typeof parsed.content_score === 'number') {
           contentScore = isOffTopicFinal ? Math.min(20, parsed.content_score) : parsed.content_score;
         }
@@ -1934,7 +2077,7 @@ Return JSON ONLY:
           dynamicFeedback = `⚠️ Câu trả lời quá ngắn (${wordCount} từ tự diễn đạt thực nghĩa) hoặc chưa có động từ chính hoàn chỉnh. Hãy nói thành câu đầy đủ chủ - vị và triển khai thêm ý nhé!`;
         } else if (errorWordsList.length > 0) {
           const firstErr = errorWordsList[0];
-          dynamicFeedback = `Phản xạ tốt, tuy nhiên cần chú ý sửa "${firstErr.word}" ➔ "${firstErr.correction}" để câu trả lời chuẩn ngữ pháp hơn!`;
+          dynamicFeedback = `Phản xạ tốt, tuy nhiên cần chú ý sửa "${firstErr.word}" ➔ "${firstErr.correction}" (${firstErr.reason})`;
         } else if (calculatedScore >= 85) {
           dynamicFeedback = `🚀 Phản xạ xuất sắc và tự nhiên! Câu trả lời triển khai sâu sắc, đúng trọng tâm [${cefrLevel}].`;
         } else {
@@ -2045,6 +2188,14 @@ Return JSON ONLY:
         isFreeSpeechMode,
         targetCleanWords
       );
+
+      const fragmentErrsSolo = detectSentenceFragments(transcript, spokenWords);
+      fragmentErrsSolo.forEach((fErr) => {
+        if (!errorWordsList.some((e) => e.wordIndex === fErr.wordIndex)) {
+          errorWordsList.push(fErr);
+        }
+      });
+
       let dynamicFeedback = '';
       let advancedStructuresUsed: string[] = [];
       let isCompletelyOffTopic = topicCheck.isOffTopic;
@@ -2089,6 +2240,7 @@ Return JSON ONLY:
       const hasTrailingEllipsis = /\.\.\.\s*$/.test(transcript.trim());
       const isIncompleteSentence = (wordCount < 16 && incompleteEndings.includes(lastWord)) || (hasTrailingEllipsis && wordCount < 14);
       const hasMainVerb = hasSentenceMainVerb(diagnostics.effectiveWords);
+      const hasFragmentSolo = fragmentErrsSolo.length > 0;
 
       if (isIncompleteSentence && !errorWordsList.some(e => e.wordIndex === spokenWords.length - 1)) {
         errorWordsList.push({
@@ -2097,7 +2249,7 @@ Return JSON ONLY:
           correction: `${lastWord} ... [cần hoàn thành câu trả lời]`,
           reason: `Câu nói bị ngắt cụt ở từ "${lastWord}" hoặc mới chỉ đọc lặp lại câu hỏi. Hãy hoàn thành trọn vẹn câu trả lời!`
         });
-      } else if (wordCount < 10 && !hasMainVerb && !errorWordsList.some(e => e.wordIndex === spokenWords.length - 1)) {
+      } else if (wordCount < 12 && !hasMainVerb && !errorWordsList.some(e => e.wordIndex === spokenWords.length - 1)) {
         errorWordsList.push({
           wordIndex: spokenWords.length - 1,
           word: lastWord,
@@ -2163,6 +2315,10 @@ Return JSON ONLY:
         baseFluency = Math.min(98, Math.max(70, 74 + depthBonus + connectorBonus));
       }
 
+      if (hasFragmentSolo) {
+        baseGrammar = Math.min(baseGrammar, 58);
+      }
+
       if (diagnostics.wpm !== null) {
         if (diagnostics.wpm >= diagnostics.wpmBenchmark.idealLow && diagnostics.wpm <= diagnostics.wpmBenchmark.idealHigh && wordCount >= 14) {
           baseFluency = Math.min(98, baseFluency + 4);
@@ -2191,16 +2347,16 @@ Target Prompt/Context: "${targetPrompt}".
 ${getCefrGrammarRubricInstruction(cefrLevel)}
 
 CRITICAL EVALUATION RULES:
-1. TOPIC & COHERENCE CHECK:
-   - Evaluate semantic relevance and logical coherence against the main Scenario/Topic ONLY.
-   - If the transcript contains garbled, nonsensical phrases or broken fragments (e.g. "present literature, Chiffon King, practitioner of verbatim... she a great, she a hummer"), score content_score <= 48 and grammar_score <= 45!
-   - ONLY set "is_off_topic": true if the student speaks on a completely unrelated topic or merely repeats the question.
+1. TOPIC, DEPTH & NONSENSE CHECK:
+   - Evaluate semantic relevance, logical coherence, and depth against the main Scenario/Topic ONLY.
+   - NONSENSE / TROLLING / SHALLOW ANSWER PENALTY: If the student gives a silly, trivial, or filler-padded short answer that does not genuinely address the prompt with meaningful reasoning (e.g. "I like apples and dogs" for a situational/academic prompt), set "is_off_topic": true and cap content_score <= 25 and grammar_score <= 55, even if the short sentence has no basic grammar typos.
+   - If the transcript contains garbled, nonsensical phrases or broken fragments, score content_score <= 48 and grammar_score <= 45!
 2. FULL DYNAMIC SCORING SPECTRUM (40–98, DO NOT CAP AT 89):
    - Exceptional ${cefrLevel} response (rich ideas, >= ${targetFullWords} words, accurate grammar, varied connectors): 90–96.
    - Strong ${cefrLevel} response (clear structure, minor slips): 80–89.
    - Basic / brief ${cefrLevel} response (< ${targetMinWords} words or repetitive): 62–78.
    - Weak / fragmented / error-heavy response: 40–60.
-3. Check EVERY clause systematically and report real errors in "detected_errors".
+3. Check EVERY clause systematically and report real errors (including Sentence Fragments) in "detected_errors".
 4. Set "word" in "detected_errors" to the EXACT SINGLE offending word from the transcript.
 
 Return JSON ONLY:
@@ -2211,7 +2367,7 @@ Return JSON ONLY:
   "is_off_topic": boolean,
   "advanced_structures_used": ["string"],
   "detected_errors": [
-    { "word": "exact_single_wrong_word_from_transcript", "correction": "correct_form", "reason": "Giải thích quy tắc ngữ pháp/phát âm bằng tiếng Việt ngắn gọn, rõ ràng" }
+    { "word": "exact_single_wrong_word_from_transcript", "correction": "correct_form", "reason": "Giải thích quy tắc ngữ pháp/câu thiếu thành phần/phát âm bằng tiếng Việt ngắn gọn, rõ ràng" }
   ],
   "feedback_vi": "Nhận xét tiếng Việt cá nhân hóa 1-2 câu chỉ rõ ưu điểm về từ vựng/ý tưởng và các lỗi cụ thể cần sửa"
 }`,
@@ -2226,17 +2382,17 @@ Return JSON ONLY:
         if (typeof parsed.content_score === 'number') {
           contentScore = (isCompletelyOffTopic || diagnostics.isParroting)
             ? Math.min(18, parsed.content_score)
-            : Math.min(Math.round(parsed.content_score * 0.7 + baseContent * 0.3), wordCount < 8 ? 30 : 100);
+            : Math.min(Math.round(parsed.content_score * 0.7 + baseContent * 0.3), wordCount < 10 ? 35 : 100);
         }
         if (typeof parsed.grammar_score === 'number') {
-          grammarScore = (errorWordsList.length === 0 && hasMainVerb && wordCount >= 8)
+          grammarScore = (errorWordsList.length === 0 && hasMainVerb && wordCount >= 10)
             ? Math.round(parsed.grammar_score * 0.75 + baseGrammar * 0.25)
             : Math.min(parsed.grammar_score, baseGrammar);
         }
         if (typeof parsed.vocab_score === 'number') {
           vocabScore = (isCompletelyOffTopic || diagnostics.isParroting)
             ? Math.min(22, parsed.vocab_score)
-            : Math.min(Math.round(parsed.vocab_score * 0.65 + baseVocab * 0.35), wordCount < 8 ? 35 : 100);
+            : Math.min(Math.round(parsed.vocab_score * 0.65 + baseVocab * 0.35), wordCount < 10 ? 38 : 100);
         }
         if (Array.isArray(parsed.advanced_structures_used)) {
           advancedStructuresUsed = parsed.advanced_structures_used.filter((s: any) => typeof s === 'string' && s.trim().length > 0);
@@ -2301,14 +2457,17 @@ Return JSON ONLY:
         )
       );
 
+      // Khóa trần điểm theo độ dài thực chất (chặn câu ngắn tầm bậy đạt 88đ)
       if (isCompletelyOffTopic) {
         calculatedScore = Math.min(42, calculatedScore);
       } else if (diagnostics.isParroting) {
         calculatedScore = Math.min(40, calculatedScore);
-      } else if (wordCount < 8 || isIncompleteSentence || !hasMainVerb) {
-        calculatedScore = Math.min(38, calculatedScore);
-      } else if (wordCount < 16) {
+      } else if (wordCount < 10 || isIncompleteSentence || !hasMainVerb) {
+        calculatedScore = Math.min(42, calculatedScore);
+      } else if (wordCount < 18) {
         calculatedScore = Math.min(62, calculatedScore);
+      } else if (wordCount < 28 && calculatedScore > 76) {
+        calculatedScore = 76;
       }
 
       if (!dynamicFeedback) {
@@ -2320,14 +2479,14 @@ Return JSON ONLY:
           dynamicFeedback = diagnostics.diagnosticNotes[0];
         } else if (isCompletelyOffTopic) {
           dynamicFeedback = topicCheck.feedbackNote || `⚠️ SAI LỆCH CHỦ ĐỀ: Nội dung bài nói không khớp với yêu cầu đề bài.`;
-        } else if (!hasMainVerb && wordCount < 10) {
+        } else if (!hasMainVerb && wordCount < 12) {
           dynamicFeedback = `⚠️ Phần câu trả lời quá ngắn (${wordCount} từ thực nghĩa) và chưa có chủ ngữ – động từ chính.`;
         } else if (errorWordsList.length > 0) {
           const summaryErrors = errorWordsList
             .slice(0, 3)
             .map((e) => `"${e.word}" ➔ "${e.correction}"`)
             .join(', ');
-          dynamicFeedback = `⚠️ Phát hiện ${errorWordsList.length} lỗi ngữ pháp/dùng từ (${wordCount} từ): ${summaryErrors}. ${errorWordsList[0].reason}${advNote}`;
+          dynamicFeedback = `⚠️ Phát hiện ${errorWordsList.length} lỗi ngữ pháp/câu thiếu thành phần (${wordCount} từ): ${summaryErrors}. ${errorWordsList[0].reason}${advNote}`;
         } else if (isIncompleteSentence) {
           dynamicFeedback = `⚠️ Câu nói bị ngắt cụt ở cuối ("${lastWord}"). Hãy hoàn thành trọn vẹn ý của câu!`;
         } else if (wordCount < targetMinWords) {
