@@ -58,6 +58,18 @@ function normalizeStudentCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/^SPEAK-/, '').trim();
 }
 
+function isOfficialPlacementMatch(m: any): boolean {
+  const round = String(m?.round_name || '').toLowerCase();
+  const feedback = String(m?.ai_feedback?.vi || '').toLowerCase();
+  return (
+    m?.mode === 'SOLO' &&
+    (round.includes('cefr official assessment') ||
+      round.includes('kiểm định') ||
+      round.includes('placement') ||
+      feedback.includes('chứng nhận đạt chuẩn cefr'))
+  );
+}
+
 function compressAvatarToBlob(file: File): Promise<{ blob: Blob; dataUrl: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -139,34 +151,35 @@ export default function PlayerProfileScreen({
       setProfileData(prof);
       setMatchHistory(matches);
 
-      // CHỈ tính đỉnh năng lực CEFR từ các bài thi/đấu đơn (mode === 'SOLO'), bỏ qua điểm cộng gộp ROLEPLAY/RELAY
-      const soloMatches = matches.filter((m: any) => m.mode === 'SOLO');
-      if (soloMatches.length > 0) {
-        const computedScores = soloMatches.map((m: any) =>
+      const isMarkedPending =
+        String(prof?.current_cefr || '').toUpperCase() === 'UNRATED' ||
+        String(prof?.badge_title || '').toLowerCase().includes('chưa làm bài') ||
+        String(prof?.badge_title || '').toLowerCase().includes('chờ kiểm định');
+
+      // Chỉ đồng bộ bậc CEFR tự động khi thí sinh ĐÃ làm bài kiểm định đầu vào chính thức
+      const placementMatches = matches.filter(isOfficialPlacementMatch);
+      if (placementMatches.length > 0) {
+        const computedScores = placementMatches.map((m: any) =>
           Number(m.player1_score ?? m.final_score ?? 0)
         );
         const bestHistoryScore = Math.max(...computedScores);
-        const cefrExamMatch = soloMatches.find((m: any) =>
-          String(m.round_name || '').toLowerCase().includes('cefr official assessment')
-        );
+        const cefrExamMatch = placementMatches[0];
         const highestLevel = getHigherCefr(
-          getHigherCefr(prof?.current_cefr || prof?.cefr_level, cefrExamMatch?.cefr_level),
+          getHigherCefr(
+            isMarkedPending ? '' : prof?.current_cefr || prof?.cefr_level,
+            cefrExamMatch?.cefr_level
+          ),
           scoreToCefrCode(bestHistoryScore)
         );
 
         const currentDbPeak = Number(prof?.peak_score || 0);
         const currentDbCefr = String(prof?.current_cefr || prof?.cefr_level || '').toUpperCase();
 
-        if (bestHistoryScore > currentDbPeak || highestLevel !== currentDbCefr) {
+        if (bestHistoryScore > currentDbPeak || highestLevel !== currentDbCefr || isMarkedPending) {
           const latestName =
             prof?.full_name ||
-            soloMatches[0]?.player1_name?.replace(/\s*\([^)]*\)\s*$/, '') ||
+            placementMatches[0]?.player1_name?.replace(/\s*\([^)]*\)\s*$/, '') ||
             cleanCode;
-
-          const resolvedBadgeTitle =
-            prof?.badge_title && String(prof.badge_title).includes('Chờ kiểm định')
-              ? prof.badge_title
-              : `${highestLevel} Certified Speaker`;
 
           const syncPayload = {
             student_code: cleanCode,
@@ -176,7 +189,7 @@ export default function PlayerProfileScreen({
             cefr_level: highestLevel,
             current_cefr: highestLevel,
             peak_score: Math.max(currentDbPeak, bestHistoryScore),
-            badge_title: resolvedBadgeTitle,
+            badge_title: `${highestLevel} Certified Speaker`,
           };
 
           if (prof?.id) {
@@ -261,21 +274,32 @@ export default function PlayerProfileScreen({
   ).length;
   const winRate = totalMatches > 0 ? Math.round((winsCount / totalMatches) * 100) : 0;
 
-  // Chỉ tính điểm đỉnh cá nhân từ các trận SOLO
+  const placementOnlyMatches = matchHistory.filter(isOfficialPlacementMatch);
+  const isUnassessed =
+    cleanSearch.length > 0 &&
+    !loading &&
+    placementOnlyMatches.length === 0 &&
+    (String(profileData?.current_cefr || '').toUpperCase() === 'UNRATED' ||
+      String(profileData?.badge_title || '').toLowerCase().includes('chưa làm bài') ||
+      String(profileData?.badge_title || '').toLowerCase().includes('chờ kiểm định') ||
+      !profileData?.current_cefr);
+
   const soloOnlyMatches = matchHistory.filter((m) => m.mode === 'SOLO');
   const allSoloScores = soloOnlyMatches.map((m) =>
     Number(m.player1_score ?? m.final_score ?? 0)
   );
   const historySoloPeak = allSoloScores.length > 0 ? Math.max(...allSoloScores) : 0;
-  const peakScore = Math.max(Number(profileData?.peak_score || 0), historySoloPeak);
+  const peakScore = isUnassessed
+    ? 0
+    : Math.max(Number(profileData?.peak_score || 0), historySoloPeak);
 
-  const cefrExamMatch = soloOnlyMatches.find((m) =>
-    String(m.round_name || '').toLowerCase().includes('cefr official assessment')
-  );
-  const effectiveCefrLevel = getHigherCefr(
-    getHigherCefr(profileData?.current_cefr || profileData?.cefr_level, cefrExamMatch?.cefr_level),
-    peakScore > 0 ? scoreToCefrCode(peakScore) : 'A1'
-  );
+  const cefrExamMatch = placementOnlyMatches[0];
+  const effectiveCefrLevel = isUnassessed
+    ? 'CHƯA TEST'
+    : getHigherCefr(
+        getHigherCefr(profileData?.current_cefr || profileData?.cefr_level, cefrExamMatch?.cefr_level),
+        peakScore > 0 ? scoreToCefrCode(peakScore) : 'A1'
+      );
 
   const hasVarVerified = matchHistory.some((m) => m.live_status === 'VAR_VERIFIED');
   const hasDebateMatch = matchHistory.some((m) => m.mode === 'DEBATE');
@@ -294,8 +318,9 @@ export default function PlayerProfileScreen({
   const displayName =
     profileData?.full_name || resolvedMatchName || cleanSearch || 'Thí sinh VipeSpeak Arena';
   const fallbackInitial = displayName.charAt(0).toUpperCase();
-  const displayBadgeSubtitle =
-    profileData?.badge_title || `${effectiveCefrLevel} Certified Speaker`;
+  const displayBadgeSubtitle = isUnassessed
+    ? 'Chưa làm bài Kiểm định xếp trình CEFR đầu vào'
+    : profileData?.badge_title || `${effectiveCefrLevel} Certified Speaker`;
 
   return (
     <View style={styles.container}>
@@ -345,11 +370,21 @@ export default function PlayerProfileScreen({
             <ActivityIndicator size="large" color="#10B981" style={{ marginVertical: 30 }} />
           ) : (
             <>
-              <View style={styles.profileCard}>
+              <View
+                style={[
+                  styles.profileCard,
+                  isUnassessed && { borderColor: 'rgba(245,158,11,0.65)' },
+                ]}
+              >
                 <View style={styles.profileTop}>
                   <View style={styles.identityLeftRow}>
                     <View style={styles.avatarColumn}>
-                      <View style={styles.avatarRing}>
+                      <View
+                        style={[
+                          styles.avatarRing,
+                          isUnassessed && { borderColor: '#F59E0B' },
+                        ]}
+                      >
                         {avatarUrl && Platform.OS === 'web' ? (
                           // @ts-ignore
                           <img
@@ -365,7 +400,14 @@ export default function PlayerProfileScreen({
                           />
                         ) : (
                           <View style={styles.avatarFallback}>
-                            <Text style={styles.avatarFallbackText}>{fallbackInitial}</Text>
+                            <Text
+                              style={[
+                                styles.avatarFallbackText,
+                                isUnassessed && { color: '#F59E0B' },
+                              ]}
+                            >
+                              {fallbackInitial}
+                            </Text>
                           </View>
                         )}
                       </View>
@@ -442,26 +484,56 @@ export default function PlayerProfileScreen({
                         )}
                       </View>
                       <Text style={styles.playerName}>{displayName}</Text>
-                      <Text style={styles.playerSub}>
-                        MSSV: {cleanSearch || 'N/A'} • 🏅 {displayBadgeSubtitle}
+                      <Text
+                        style={[
+                          styles.playerSub,
+                          isUnassessed && { color: '#FBBF24', fontWeight: '700' },
+                        ]}
+                      >
+                        MSSV: {cleanSearch || 'N/A'} • {isUnassessed ? '⚠️' : '🏅'} {displayBadgeSubtitle}
                       </Text>
                     </View>
                   </View>
 
-                  <View style={styles.cefrBadgeBox}>
-                    <Text style={styles.cefrBadgeLabel}>CHUẨN CEFR</Text>
-                    <Text style={styles.cefrBadgeText}>{effectiveCefrLevel}</Text>
+                  <View
+                    style={[
+                      styles.cefrBadgeBox,
+                      isUnassessed && { backgroundColor: '#F59E0B' },
+                    ]}
+                  >
+                    <Text style={styles.cefrBadgeLabel}>
+                      {isUnassessed ? 'TRẠNG THÁI' : 'CHUẨN CEFR'}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.cefrBadgeText,
+                        isUnassessed && { fontSize: 13 },
+                      ]}
+                    >
+                      {effectiveCefrLevel}
+                    </Text>
                   </View>
                 </View>
 
-                <View style={styles.floorLockBar}>
-                  <Text style={styles.floorLockText}>
-                    🔒 Đỉnh năng lực: <Text style={{ color: '#10B981', fontWeight: '900' }}>{peakScore}/100đ</Text>  •  Mức sàn bảo vệ:{' '}
-                    <Text style={{ color: '#7DD3FC', fontWeight: '900' }}>
-                      {derivePeakFloorLevel(peakScore, effectiveCefrLevel)}
+                {isUnassessed ? (
+                  <View style={styles.unassessedAlertBox}>
+                    <Text style={styles.unassessedAlertTitle}>
+                      ⚠️ CHƯA LÀM BÀI KIỂM ĐỊNH XẾP TRÌNH CEFR ĐẦU VÀO
                     </Text>
-                  </Text>
-                </View>
+                    <Text style={styles.unassessedAlertDesc}>
+                      Thí sinh này chưa hoàn thành bài kiểm định 3 phần tiêu chuẩn (mới chỉ có lượt luyện tập hoặc thi ghép cặp). Vui lòng quay lại Trang chủ và chọn mục "Kiểm Định CEFR" để xác lập trình độ chính thức.
+                    </Text>
+                  </View>
+                ) : (
+                  <View style={styles.floorLockBar}>
+                    <Text style={styles.floorLockText}>
+                      🔒 Đỉnh năng lực: <Text style={{ color: '#10B981', fontWeight: '900' }}>{peakScore}/100đ</Text>  •  Mức sàn bảo vệ:{' '}
+                      <Text style={{ color: '#7DD3FC', fontWeight: '900' }}>
+                        {derivePeakFloorLevel(peakScore, effectiveCefrLevel)}
+                      </Text>
+                    </Text>
+                  </View>
+                )}
 
                 <View style={styles.kpiRow}>
                   <View style={styles.kpiCell}>
@@ -729,6 +801,25 @@ const styles = StyleSheet.create({
   },
   cefrBadgeLabel: { color: '#020617', fontSize: 9, fontWeight: '900' },
   cefrBadgeText: { color: '#020617', fontSize: 18, fontWeight: '900' },
+
+  unassessedAlertBox: {
+    backgroundColor: 'rgba(245,158,11,0.14)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.5)',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+  },
+  unassessedAlertTitle: {
+    color: '#FBBF24',
+    fontSize: 12,
+    fontWeight: '900',
+  },
+  unassessedAlertDesc: {
+    color: '#FDE68A',
+    fontSize: 11.5,
+    lineHeight: 17,
+  },
 
   floorLockBar: {
     backgroundColor: '#0B1120',
