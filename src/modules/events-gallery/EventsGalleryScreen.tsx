@@ -1,5 +1,5 @@
 // E:\DuAnAI\VipeSpeak-arena\src\modules\events-gallery\EventsGalleryScreen.tsx
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -70,7 +70,6 @@ const INITIAL_DEMO_PHOTOS: ArenaPhotoItem[] = [
   },
 ];
 
-// Chuyển tiếng Việt có dấu sang không dấu và loại bỏ ký tự đặc biệt để hợp lệ với Supabase Storage key
 function toSafeStorageSlug(input: string, maxLen = 40): string {
   return (
     input
@@ -93,7 +92,11 @@ function safeDecodeLabel(raw: string, fallback: string): string {
   }
 }
 
-function compressImageFileToBlob(file: File, maxWidth = 1080, quality = 0.82): Promise<{ blob: Blob; dataUrl: string }> {
+function compressImageSourceToBlob(
+  source: File | Blob,
+  maxWidth = 1080,
+  quality = 0.82
+): Promise<{ blob: Blob; dataUrl: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -113,6 +116,8 @@ function compressImageFileToBlob(file: File, maxWidth = 1080, quality = 0.82): P
         const dataUrl = canvas.toDataURL('image/jpeg', quality);
         canvas.toBlob(
           (blob) => {
+            canvas.width = 0;
+            canvas.height = 0;
             if (blob) resolve({ blob, dataUrl });
             else reject(new Error('Không thể nén ảnh'));
           },
@@ -124,7 +129,7 @@ function compressImageFileToBlob(file: File, maxWidth = 1080, quality = 0.82): P
       img.src = ev.target?.result;
     };
     reader.onerror = reject;
-    reader.readAsDataURL(file);
+    reader.readAsDataURL(source);
   });
 }
 
@@ -138,13 +143,11 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'LIVE' | 'UPCOMING' | 'ENDED'>('ALL');
   const [modeFilter, setModeFilter] = useState<'ALL' | 'SOLO' | 'RELAY' | 'ROLEPLAY' | 'DEBATE'>('ALL');
 
-  // Panel Đăng Sự Kiện & Kiểm Duyệt (Xác thực PIN qua server /api/verify-moderator)
   const [showStudioPanel, setShowStudioPanel] = useState<boolean>(false);
   const [modPinInput, setModPinInput] = useState<string>('');
   const [isModeratorUnlocked, setIsModeratorUnlocked] = useState<boolean>(false);
   const [isVerifyingPin, setIsVerifyingPin] = useState<boolean>(false);
 
-  // Cột 1: Tạo Sự Kiện + Poster (Giáo viên / BTC)
   const [eventTitleInput, setEventTitleInput] = useState<string>('');
   const [eventOrgInput, setEventOrgInput] = useState<string>('Khoa Ngoại Ngữ • VipeSpeak Lab');
   const [eventModeInput, setEventModeInput] = useState<'SOLO' | 'RELAY' | 'ROLEPLAY' | 'DEBATE'>('DEBATE');
@@ -153,9 +156,18 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
   const [posterBlob, setPosterBlob] = useState<Blob | null>(null);
   const [isPublishingEvent, setIsPublishingEvent] = useState<boolean>(false);
 
-  // Cột 2: Upload / Chụp ảnh thực địa (Thí sinh & Giáo viên)
-  const [uploaderName, setUploaderName] = useState<string>('');
-  const [uploaderCode, setUploaderCode] = useState<string>('');
+  const [uploaderName, setUploaderName] = useState<string>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      return window.localStorage.getItem('vipespeak_checkin_name') || '';
+    }
+    return '';
+  });
+  const [uploaderCode, setUploaderCode] = useState<string>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      return window.localStorage.getItem('vipespeak_checkin_code') || '';
+    }
+    return '';
+  });
   const [photoCaption, setPhotoCaption] = useState<string>('');
   const [isUploadingPhotos, setIsUploadingPhotos] = useState<boolean>(false);
   const [moderatingPath, setModeratingPath] = useState<string | null>(null);
@@ -167,55 +179,56 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
   const cameraInputRef = useRef<any>(null);
   const galleryInputRef = useRef<any>(null);
 
-  useEffect(() => {
-    loadEventsAndPhotos();
+  const [isLiveCamOpen, setIsLiveCamOpen] = useState<boolean>(false);
+  const [facingMode, setFacingMode] = useState<'user' | 'environment'>('user');
+  const videoPreviewRef = useRef<any>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+
+  const stopLiveCamera = useCallback(() => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    if (videoPreviewRef.current) {
+      videoPreviewRef.current.srcObject = null;
+    }
+    setIsLiveCamOpen(false);
   }, []);
 
-  const parseStoragePhoto = (
-    fileObj: any,
-    folder: 'gallery/approved' | 'gallery/pending',
-    status: 'APPROVED' | 'PENDING'
-  ): ArenaPhotoItem => {
-    const fullPath = `${folder}/${fileObj.name}`;
-    const { data: urlObj } = supabase!.storage.from('submissions').getPublicUrl(fullPath);
-    const parts = fileObj.name.replace(/\.[^/.]+$/, '').split('__');
-    const code = safeDecodeLabel(parts[1] || '', 'SPEAK-ID');
-    const name = safeDecodeLabel(parts[2] || '', 'Thí sinh Arena');
-    const cap = safeDecodeLabel(parts[3] || '', 'Khoảnh khắc thi đấu VipeSpeak Arena');
-    return {
-      id: fileObj.id || fullPath,
-      storagePath: fullPath,
-      status,
-      tourTitle: 'VipeSpeak Arena Live Gallery',
-      uploaderName: name,
-      studentCode: code,
-      caption: cap,
-      imageUrl: urlObj?.publicUrl || '',
-      createdAt: fileObj.created_at || new Date().toISOString(),
-    };
-  };
+  const parseStoragePhoto = useCallback(
+    (
+      fileObj: any,
+      folder: 'gallery/approved' | 'gallery/pending',
+      status: 'APPROVED' | 'PENDING'
+    ): ArenaPhotoItem => {
+      const fullPath = `${folder}/${fileObj.name}`;
+      const { data: urlObj } = supabase!.storage.from('submissions').getPublicUrl(fullPath);
+      const parts = fileObj.name.replace(/\.[^/.]+$/, '').split('__');
+      const code = safeDecodeLabel(parts[1] || '', 'SPEAK-ID');
+      const name = safeDecodeLabel(parts[2] || '', 'Thí sinh Arena');
+      const cap = safeDecodeLabel(parts[3] || '', 'Khoảnh khắc thi đấu VipeSpeak Arena');
+      return {
+        id: fileObj.id || fullPath,
+        storagePath: fullPath,
+        status,
+        tourTitle: 'VipeSpeak Arena Live Gallery',
+        uploaderName: name,
+        studentCode: code,
+        caption: cap,
+        imageUrl: urlObj?.publicUrl || '',
+        createdAt: fileObj.created_at || new Date().toISOString(),
+      };
+    },
+    []
+  );
 
-  const loadEventsAndPhotos = async () => {
+  const loadEventsAndPhotos = useCallback(async () => {
     setLoading(true);
     try {
       if (!supabase) return;
 
-      const { data: tourData } = await supabase
-        .from('tournaments')
-        .select('*')
-        .order('created_at', { ascending: false });
-
-      if (tourData && tourData.length > 0) {
-        setTournaments(tourData as TournamentItem[]);
-        const pMap: Record<string, string> = {};
-        tourData.forEach((t: any) => {
-          const { data: pUrl } = supabase.storage.from('submissions').getPublicUrl(`posters/${t.id}.jpg`);
-          if (pUrl?.publicUrl) pMap[t.id] = pUrl.publicUrl;
-        });
-        setCustomPosterMap(pMap);
-      }
-
-      const [approvedRes, pendingRes] = await Promise.all([
+      const [tourRes, approvedRes, pendingRes] = await Promise.all([
+        supabase.from('tournaments').select('*').order('created_at', { ascending: false }),
         supabase.storage.from('submissions').list('gallery/approved', {
           limit: 40,
           sortBy: { column: 'created_at', order: 'desc' },
@@ -225,6 +238,16 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
           sortBy: { column: 'created_at', order: 'desc' },
         }),
       ]);
+
+      if (tourRes.data && tourRes.data.length > 0) {
+        setTournaments(tourRes.data as TournamentItem[]);
+        const pMap: Record<string, string> = {};
+        tourRes.data.forEach((t: any) => {
+          const { data: pUrl } = supabase!.storage.from('submissions').getPublicUrl(`posters/${t.id}.jpg`);
+          if (pUrl?.publicUrl) pMap[t.id] = pUrl.publicUrl;
+        });
+        setCustomPosterMap(pMap);
+      }
 
       const approvedCloud = (approvedRes.data || [])
         .filter((f) => f.name && !f.name.startsWith('.'))
@@ -239,6 +262,174 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
     } finally {
       setLoading(false);
     }
+  }, [parseStoragePhoto]);
+
+  useEffect(() => {
+    loadEventsAndPhotos();
+    return () => {
+      stopLiveCamera();
+    };
+  }, [loadEventsAndPhotos, stopLiveCamera]);
+
+  const persistUploaderIdentity = (nameVal: string, codeVal: string) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.localStorage.setItem('vipespeak_checkin_name', nameVal.trim());
+      window.localStorage.setItem('vipespeak_checkin_code', codeVal.trim().toUpperCase());
+    }
+  };
+
+  const processAndUploadSources = async (sources: (File | Blob)[]) => {
+    if (!sources || sources.length === 0) return;
+    if (Platform.OS !== 'web') return;
+
+    const cleanCode = uploaderCode.trim().toUpperCase();
+    const cleanName = uploaderName.trim();
+
+    if (!cleanCode || !cleanName) {
+      setStudioNotice('⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số sinh viên (MSSV) trước khi chụp/tải ảnh!');
+      return;
+    }
+
+    if (sources.length > 3) {
+      setStudioNotice('⚠️ Để tránh quá tải, mỗi lần chỉ được tải lên tối đa 3 ảnh.');
+      return;
+    }
+
+    persistUploaderIdentity(cleanName, cleanCode);
+
+    const cleanCaption = photoCaption.trim() || 'Khoảnh khắc thi đấu tại VipeSpeak Arena';
+    const targetFolder = isModeratorUnlocked ? 'gallery/approved' : 'gallery/pending';
+    const targetStatus: 'APPROVED' | 'PENDING' = isModeratorUnlocked ? 'APPROVED' : 'PENDING';
+
+    setIsUploadingPhotos(true);
+    setStudioNotice(
+      isModeratorUnlocked
+        ? `⏳ Đang đăng trực tiếp ${sources.length} ảnh công khai (Quyền BTC/Giảng viên)...`
+        : `⏳ Đang nén & gửi ${sources.length} ảnh vào hàng chờ kiểm duyệt của BTC...`
+    );
+
+    try {
+      const newlyAdded: ArenaPhotoItem[] = [];
+
+      for (let i = 0; i < sources.length; i++) {
+        const { blob, dataUrl } = await compressImageSourceToBlob(sources[i], 1080, 0.82);
+
+        let finalImageUrl = dataUrl;
+        let storagePath = '';
+
+        if (supabase) {
+          const safeCode = toSafeStorageSlug(cleanCode, 20);
+          const safeName = toSafeStorageSlug(cleanName, 36);
+          const safeCap = toSafeStorageSlug(cleanCaption, 50);
+          storagePath = `${targetFolder}/${Date.now()}_${i}__${safeCode}__${safeName}__${safeCap}.jpg`;
+
+          const { data: upRes } = await supabase.storage.from('submissions').upload(storagePath, blob, {
+            contentType: 'image/jpeg',
+            upsert: true,
+          });
+
+          if (upRes) {
+            const { data: pubObj } = supabase.storage.from('submissions').getPublicUrl(storagePath);
+            if (pubObj?.publicUrl) finalImageUrl = pubObj.publicUrl;
+          }
+        }
+
+        newlyAdded.push({
+          id: `local-${Date.now()}-${i}`,
+          storagePath,
+          status: targetStatus,
+          tourTitle: 'VipeSpeak Arena Live Gallery',
+          uploaderName: cleanName,
+          studentCode: cleanCode,
+          caption: cleanCaption,
+          imageUrl: finalImageUrl,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      if (targetStatus === 'APPROVED') {
+        setApprovedPhotos((prev) => [...newlyAdded, ...prev]);
+        setStudioNotice(`✅ Đã đăng công khai ${newlyAdded.length} ảnh lên Thư viện Sự kiện!`);
+      } else {
+        setPendingPhotos((prev) => [...newlyAdded, ...prev]);
+        setStudioNotice(
+          `✅ Đã chụp & gửi ${newlyAdded.length} ảnh! Ảnh của bạn đang hiển thị nhãn "CHỜ BTC DUYỆT" bên dưới.`
+        );
+      }
+
+      setPhotoCaption('');
+    } catch (err: any) {
+      setStudioNotice(`❌ Lỗi tải ảnh: ${err?.message || 'Vui lòng thử lại'}`);
+    } finally {
+      setIsUploadingPhotos(false);
+    }
+  };
+
+  const handleFilesSelected = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    await processAndUploadSources(Array.from(fileList));
+  };
+
+  const openLiveCamera = async (targetFacing: 'user' | 'environment' = facingMode) => {
+    if (!uploaderCode.trim() || !uploaderName.trim()) {
+      setStudioNotice('⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số sinh viên (MSSV) trước khi bật Camera!');
+      return;
+    }
+    if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
+      cameraInputRef.current?.click();
+      return;
+    }
+
+    try {
+      stopLiveCamera();
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: targetFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+        audio: false,
+      });
+      mediaStreamRef.current = stream;
+      setFacingMode(targetFacing);
+      setIsLiveCamOpen(true);
+      setTimeout(() => {
+        if (videoPreviewRef.current) {
+          videoPreviewRef.current.srcObject = stream;
+          videoPreviewRef.current.play?.().catch(() => {});
+        }
+      }, 80);
+    } catch {
+      setStudioNotice('ℹ️ Trình duyệt chưa cấp quyền WebRTC — vui lòng bấm nút màu vàng "📱 CAM ĐIỆN THOẠI" bên cạnh!');
+      cameraInputRef.current?.click();
+    }
+  };
+
+  const captureFromLiveCamera = () => {
+    const videoEl = videoPreviewRef.current;
+    if (!videoEl) return;
+
+    const canvas = document.createElement('canvas');
+    const w = videoEl.videoWidth || 1080;
+    const h = videoEl.videoHeight || 720;
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    if (facingMode === 'user') {
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(videoEl, 0, 0, w, h);
+
+    canvas.toBlob(
+      async (blob) => {
+        canvas.width = 0;
+        canvas.height = 0;
+        stopLiveCamera();
+        if (!blob) return;
+        await processAndUploadSources([blob]);
+      },
+      'image/jpeg',
+      0.85
+    );
   };
 
   const handleVerifyModeratorPin = async () => {
@@ -272,7 +463,7 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
   const handlePosterPicked = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     try {
-      const { blob, dataUrl } = await compressImageFileToBlob(fileList[0], 1000, 0.85);
+      const { blob, dataUrl } = await compressImageSourceToBlob(fileList[0], 1000, 0.85);
       setPosterBlob(blob);
       setPosterPreviewUrl(dataUrl);
       setStudioNotice('✔ Đã chọn ảnh Poster sự kiện sẵn sàng đăng.');
@@ -346,94 +537,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
     }
   };
 
-  // Thí sinh hoặc Giảng viên tải / chụp ảnh
-  const handleFilesSelected = async (fileList: FileList | null) => {
-    if (!fileList || fileList.length === 0) return;
-    if (Platform.OS !== 'web') return;
-
-    const cleanCode = uploaderCode.trim().toUpperCase();
-    const cleanName = uploaderName.trim();
-
-    if (!cleanCode || !cleanName) {
-      setStudioNotice('⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số sinh viên (MSSV) trước khi chụp/tải ảnh!');
-      return;
-    }
-
-    if (fileList.length > 3) {
-      setStudioNotice('⚠️ Để tránh quá tải, mỗi lần chỉ được tải lên tối đa 3 ảnh.');
-      return;
-    }
-
-    const cleanCaption = photoCaption.trim() || 'Khoảnh khắc thi đấu tại VipeSpeak Arena';
-    const targetFolder = isModeratorUnlocked ? 'gallery/approved' : 'gallery/pending';
-    const targetStatus: 'APPROVED' | 'PENDING' = isModeratorUnlocked ? 'APPROVED' : 'PENDING';
-
-    setIsUploadingPhotos(true);
-    setStudioNotice(
-      isModeratorUnlocked
-        ? `⏳ Đang đăng trực tiếp ${fileList.length} ảnh công khai (Quyền BTC/Giảng viên)...`
-        : `⏳ Đang gửi ${fileList.length} ảnh vào hàng chờ kiểm duyệt của BTC...`
-    );
-
-    try {
-      const newlyAdded: ArenaPhotoItem[] = [];
-
-      for (let i = 0; i < fileList.length; i++) {
-        const file = fileList[i];
-        const { blob, dataUrl } = await compressImageFileToBlob(file, 1080, 0.82);
-
-        let finalImageUrl = dataUrl;
-        let storagePath = '';
-
-        if (supabase) {
-          const safeCode = toSafeStorageSlug(cleanCode, 20);
-          const safeName = toSafeStorageSlug(cleanName, 36);
-          const safeCap = toSafeStorageSlug(cleanCaption, 50);
-          storagePath = `${targetFolder}/${Date.now()}_${i}__${safeCode}__${safeName}__${safeCap}.jpg`;
-
-          const { data: upRes } = await supabase.storage.from('submissions').upload(storagePath, blob, {
-            contentType: 'image/jpeg',
-            upsert: true,
-          });
-
-          if (upRes) {
-            const { data: pubObj } = supabase.storage.from('submissions').getPublicUrl(storagePath);
-            if (pubObj?.publicUrl) finalImageUrl = pubObj.publicUrl;
-          }
-        }
-
-        newlyAdded.push({
-          id: `local-${Date.now()}-${i}`,
-          storagePath,
-          status: targetStatus,
-          tourTitle: 'VipeSpeak Arena Live Gallery',
-          uploaderName: cleanName,
-          studentCode: cleanCode,
-          caption: cleanCaption,
-          imageUrl: finalImageUrl,
-          createdAt: new Date().toISOString(),
-        });
-      }
-
-      if (targetStatus === 'APPROVED') {
-        setApprovedPhotos((prev) => [...newlyAdded, ...prev]);
-        setStudioNotice(`✅ Đã đăng công khai ${newlyAdded.length} ảnh lên Thư viện Sự kiện!`);
-      } else {
-        setPendingPhotos((prev) => [...newlyAdded, ...prev]);
-        setStudioNotice(
-          `⏳ Đã tải lên ${newlyAdded.length} ảnh! Ảnh của bạn đang ở trạng thái CHỜ BTC DUYỆT trước khi hiển thị công khai.`
-        );
-      }
-
-      setPhotoCaption('');
-    } catch (err: any) {
-      setStudioNotice(`❌ Lỗi tải ảnh: ${err?.message || 'Vui lòng thử lại'}`);
-    } finally {
-      setIsUploadingPhotos(false);
-    }
-  };
-
-  // Giảng viên / BTC duyệt ảnh: tải blob từ URL hiện tại -> upload sang gallery/approved -> dọn pending
   const handleApprovePhoto = async (photo: ArenaPhotoItem) => {
     if (!supabase) return;
     const itemKey = photo.storagePath || photo.id;
@@ -477,7 +580,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
     }
   };
 
-  // Giảng viên / BTC xóa ảnh vi phạm hoặc spam
   const handleRejectDeletePhoto = async (photo: ArenaPhotoItem) => {
     if (!supabase) return;
     const itemKey = photo.storagePath || photo.id;
@@ -512,15 +614,23 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
   return (
     <View style={styles.container}>
       <View style={styles.innerMax}>
-        {/* TOP HEADER */}
         <View style={styles.header}>
-          <TouchableOpacity style={styles.backBtn} onPress={onBack}>
+          <TouchableOpacity
+            style={styles.backBtn}
+            onPress={() => {
+              stopLiveCamera();
+              onBack();
+            }}
+          >
             <Text style={styles.backText}>← TRANG CHỦ</Text>
           </TouchableOpacity>
           <Text style={styles.headerTitle}>📅 SỰ KIỆN GIẢI ĐẤU & THƯ VIỆN ẢNH THỰC ĐỊA</Text>
           <TouchableOpacity
             style={styles.uploadToggleBtn}
-            onPress={() => setShowStudioPanel((v) => !v)}
+            onPress={() => {
+              if (showStudioPanel) stopLiveCamera();
+              setShowStudioPanel((v) => !v);
+            }}
           >
             <Text style={styles.uploadToggleText}>
               {showStudioPanel ? '✕ Đóng Cổng Đăng' : '📸 Đăng Ảnh / Quản Lý'}
@@ -529,12 +639,8 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
         </View>
 
         <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
-          {/* =================================================================
-              CỔNG ĐĂNG ẢNH CHECK-IN (THÍ SINH) & KIỂM DUYỆT (GIÁO VIÊN / BTC)
-             ================================================================= */}
           {showStudioPanel && (
             <View style={{ gap: 14, marginBottom: 16 }}>
-              {/* Thanh mở khóa quyền Kiểm duyệt Giảng viên / BTC */}
               <View style={styles.modAuthBar}>
                 <View style={{ flex: 1, minWidth: 220 }}>
                   <Text style={styles.modAuthTitle}>
@@ -543,7 +649,7 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                   <Text style={styles.modAuthSub}>
                     {isModeratorUnlocked
                       ? 'Ảnh bạn đăng sẽ hiển thị công khai ngay. Bạn có thể duyệt hoặc xóa ảnh bên dưới.'
-                      : 'Ảnh thí sinh tải lên sẽ qua bước kiểm duyệt của Giáo viên/BTC trước khi hiển thị công khai.'}
+                      : 'Nhập Họ tên + MSSV rồi bấm "BẬT CAMERA CHỤP NGAY" hoặc "CAM ĐIỆN THOẠI" để check-in trực tiếp.'}
                   </Text>
                 </View>
 
@@ -581,7 +687,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
               </View>
 
               <View style={styles.studioGrid}>
-                {/* CỘT 1: CHỤP ẢNH QUA ĐIỆN THOẠI & TẢI ẢNH CHECK-IN */}
                 <View style={styles.studioCard}>
                   <Text style={[styles.studioTitle, { color: '#7DD3FC' }]}>
                     📸 1. Chụp Ảnh Qua Điện Thoại / Upload Ảnh Check-in
@@ -613,50 +718,117 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                   />
 
                   {Platform.OS === 'web' && (
-                    <>
+                    // @ts-ignore
+                    <input
+                      ref={galleryInputRef}
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+                      onChange={(e: any) => {
+                        handleFilesSelected(e.target.files);
+                        e.target.value = '';
+                      }}
+                    />
+                  )}
+
+                  {Platform.OS === 'web' && isLiveCamOpen && (
+                    <View style={styles.liveCamBox}>
                       {/* @ts-ignore */}
-                      <input
-                        ref={cameraInputRef}
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        style={{ display: 'none' }}
-                        onChange={(e: any) => handleFilesSelected(e.target.files)}
+                      <video
+                        ref={videoPreviewRef}
+                        autoPlay
+                        playsInline
+                        muted
+                        style={{
+                          width: '100%',
+                          maxHeight: 280,
+                          borderRadius: 10,
+                          backgroundColor: '#020617',
+                          objectFit: 'cover',
+                          transform: facingMode === 'user' ? 'scaleX(-1)' : 'none',
+                        }}
                       />
-                      {/* @ts-ignore */}
-                      <input
-                        ref={galleryInputRef}
-                        type="file"
-                        accept="image/*"
-                        multiple
-                        style={{ display: 'none' }}
-                        onChange={(e: any) => handleFilesSelected(e.target.files)}
-                      />
-                    </>
+                      <View style={styles.cameraActionsRow}>
+                        <TouchableOpacity
+                          style={[styles.cameraBtn, { backgroundColor: '#10B981' }]}
+                          onPress={captureFromLiveCamera}
+                        >
+                          <Text style={styles.cameraBtnText}>📸 CHỤP & GỬI NGAY</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.galleryPickBtn, { backgroundColor: '#38BDF8' }]}
+                          onPress={() => openLiveCamera(facingMode === 'user' ? 'environment' : 'user')}
+                        >
+                          <Text style={styles.galleryPickText}>🔄 ĐỔI CAM TRƯỚC/SAU</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.rejectBtn, { paddingVertical: 11, paddingHorizontal: 12 }]}
+                          onPress={stopLiveCamera}
+                        >
+                          <Text style={styles.rejectBtnText}>✕ Đóng</Text>
+                        </TouchableOpacity>
+                      </View>
+                    </View>
                   )}
 
                   <View style={styles.cameraActionsRow}>
                     <TouchableOpacity
                       style={styles.cameraBtn}
                       disabled={isUploadingPhotos}
-                      onPress={() => cameraInputRef.current?.click()}
+                      onPress={() => openLiveCamera('user')}
                     >
-                      <Text style={styles.cameraBtnText}>📷 CHỤP CAMERA</Text>
+                      <Text style={styles.cameraBtnText}>📷 BẬT CAMERA CHỤP NGAY</Text>
                     </TouchableOpacity>
+
+                    {Platform.OS === 'web' && (
+                      // @ts-ignore
+                      <label
+                        style={{
+                          flex: 1,
+                          minWidth: 140,
+                          backgroundColor: '#F59E0B',
+                          paddingTop: 11,
+                          paddingBottom: 11,
+                          borderRadius: 10,
+                          textAlign: 'center',
+                          color: '#020617',
+                          fontSize: 11.5,
+                          fontWeight: 900,
+                          cursor: 'pointer',
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                          position: 'relative',
+                        }}
+                      >
+                        📱 CAM ĐIỆN THOẠI
+                        <input
+                          ref={cameraInputRef}
+                          type="file"
+                          accept="image/*"
+                          capture="user"
+                          style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
+                          onChange={(e: any) => {
+                            handleFilesSelected(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                    )}
 
                     <TouchableOpacity
                       style={styles.galleryPickBtn}
                       disabled={isUploadingPhotos}
                       onPress={() => galleryInputRef.current?.click()}
                     >
-                      <Text style={styles.galleryPickText}>🖼️ CHỌN ẢNH (TỐI ĐA 3)</Text>
+                      <Text style={styles.galleryPickText}>🖼️ CHỌN ẢNH CÓ SẴN</Text>
                     </TouchableOpacity>
                   </View>
 
                   {isUploadingPhotos && <ActivityIndicator color="#10B981" style={{ marginTop: 6 }} />}
                 </View>
 
-                {/* CỘT 2: ĐĂNG SỰ KIỆN GIẢI ĐẤU & POSTER (CHỈ HIỆN KHI MỞ KHÓA BTC / GIÁO VIÊN) */}
                 {isModeratorUnlocked && (
                   <View style={styles.studioCard}>
                     <Text style={styles.studioTitle}>
@@ -735,7 +907,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                 )}
               </View>
 
-              {/* HÀNG CHỜ KIỂM DUYỆT ẢNH CỦA GIẢNG VIÊN / BTC */}
               {isModeratorUnlocked && (
                 <View style={styles.pendingQueueBox}>
                   <Text style={styles.pendingQueueTitle}>
@@ -797,7 +968,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
             </View>
           )}
 
-          {/* THANH LỌC SỰ KIỆN & GIẢI ĐẤU */}
           <View style={styles.filterCard}>
             <View style={styles.filterRow}>
               {(
@@ -833,7 +1003,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
             </View>
           </View>
 
-          {/* LƯỚI THẺ SỰ KIỆN GIẢI ĐẤU */}
           <Text style={styles.sectionHeading}>🏆 CÁC SỰ KIỆN & GIẢI ĐẤU ĐANG MỞ ({filteredTournaments.length})</Text>
 
           {loading ? (
@@ -892,7 +1061,10 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
 
                       <TouchableOpacity
                         style={styles.joinTourBtn}
-                        onPress={() => onEnterTournamentStage(tourney)}
+                        onPress={() => {
+                          stopLiveCamera();
+                          onEnterTournamentStage(tourney);
+                        }}
                       >
                         <Text style={styles.joinTourBtnText}>⚔️ VÀO THI ĐẤU NGAY ➔</Text>
                       </TouchableOpacity>
@@ -903,7 +1075,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
             </View>
           )}
 
-          {/* THƯ VIỆN HÌNH ẢNH CHECK-IN & THI ĐẤU ĐÃ KIỂM DUYỆT */}
           <View style={styles.galleryContainer}>
             <View style={styles.galleryTopBar}>
               <View>
@@ -951,7 +1122,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                     </View>
                   </TouchableOpacity>
 
-                  {/* Nút xóa nhanh nếu Giáo viên / BTC đang bật chế độ quản trị */}
                   {isModeratorUnlocked && p.storagePath && (
                     <TouchableOpacity
                       style={styles.modDeleteStrip}
@@ -966,7 +1136,6 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
           </View>
         </ScrollView>
 
-        {/* MODAL LIGHTBOX PHÓNG TO ẢNH */}
         {lightboxPhoto && Platform.OS === 'web' && (
           <View style={styles.lightboxOverlay}>
             <View style={styles.lightboxBox}>
@@ -1111,6 +1280,14 @@ const styles = StyleSheet.create({
   },
   publishEventBtnText: { color: '#020617', fontSize: 12, fontWeight: '900' },
 
+  liveCamBox: {
+    backgroundColor: '#020617',
+    borderWidth: 1.5,
+    borderColor: '#38BDF8',
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
   cameraActionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 2 },
   cameraBtn: {
     flex: 1,

@@ -1,5 +1,5 @@
 // E:\DuAnAI\VipeSpeak-arena\src\modules\tournament-core\DoublesPairScreen.tsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   View,
   Text,
@@ -94,7 +94,7 @@ function scoreToCefr(score: number): CefrCode {
 export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLaunchTeamMatch }: Props) {
   const [pairMode, setPairMode] = useState<PairBattleMode>(initialMode);
   const [divisionId, setDivisionId] = useState<CefrCode>('B1');
-  const [allowLevelGap, setAllowLevelGap] = useState<boolean>(true); // Cho phép lệch tối đa 1 bậc (VD: A2 + B2 = B1+B1)
+  const [allowLevelGap, setAllowLevelGap] = useState<boolean>(true);
 
   const [p1, setP1] = useState<PlayerSlot>({
     studentCode: '',
@@ -129,11 +129,18 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
 
   const activePreset = DIVISION_PRESETS.find((d) => d.id === divisionId) || DIVISION_PRESETS[1];
 
+  // Làm mới kết quả thẩm định cũ mỗi khi đổi thông số cặp đấu hoặc bảng đấu
+  useEffect(() => {
+    setValidatedResult(null);
+  }, [pairMode, divisionId, allowLevelGap, p1.studentCode, p1.cefrLevel, p1.peakScore, p2.studentCode, p2.cefrLevel, p2.peakScore]);
+
   const handleLookupPlayer = async (slot: 1 | 2) => {
     const target = slot === 1 ? p1 : p2;
-    const code = target.studentCode.trim().toUpperCase();
-    if (!code) {
-      setNoticeMsg(`⚠️ Vui lòng nhập MSSV hoặc SPEAK-ID của Thí sinh ${slot}!`);
+    const rawInput = target.studentCode.trim();
+    const rawName = target.fullName.trim();
+
+    if (!rawInput && !rawName) {
+      setNoticeMsg(`⚠️ Vui lòng nhập MSSV hoặc Họ tên của Thí sinh ${slot}!`);
       return;
     }
 
@@ -142,39 +149,64 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
     try {
       if (!supabase) return;
 
-      const cleanId = code.replace(/^SPEAK-/, '');
-      const { data: prof } = await supabase
-        .from('profiles')
-        .select('*')
-        .or(`student_code.eq.${cleanId},student_id.eq.${cleanId},speak_id.eq.SPEAK-${cleanId}`)
-        .maybeSingle();
+      const cleanId = rawInput.toUpperCase().replace(/^SPEAK-/, '').trim();
 
-      const { data: recentMatches } = await supabase
-        .from('matches')
-        .select('final_score, player1_score, player2_score, player1_code, player2_code, live_status')
-        .or(`player1_code.ilike.${cleanId},player2_code.ilike.${cleanId},player1_name.ilike.%${cleanId}%`)
-        .order('created_at', { ascending: false })
-        .limit(8);
-
-      let peak = Number(prof?.peak_score || target.peakScore);
-      let tick: VerifyTick = prof ? 'BLUE' : 'GREY';
-
-      if (recentMatches && recentMatches.length > 0) {
-        const scores = recentMatches.map((m: any) => {
-          const isP2 = String(m.player2_code || '').toUpperCase() === cleanId;
-          return Number(isP2 ? (m.player2_score ?? m.final_score ?? 0) : (m.player1_score ?? m.final_score ?? 0));
-        });
-        peak = Math.max(peak, ...scores);
-        const hasVar = recentMatches.some((m: any) => m.live_status === 'VAR_VERIFIED');
-        tick = hasVar ? 'GOLD' : 'BLUE';
+      // 1. Tra cứu ưu tiên theo MSSV chính xác; nếu không nhập MSSV thì tìm theo Họ và tên
+      let profQuery = supabase.from('profiles').select('*');
+      if (cleanId) {
+        profQuery = profQuery.or(
+          `student_code.ilike.${cleanId},student_id.ilike.${cleanId},speak_id.ilike.SPEAK-${cleanId}`
+        );
+      } else {
+        profQuery = profQuery.ilike('full_name', `%${rawName}%`);
       }
 
-      const resolvedCefr = ((prof?.cefr_level || prof?.current_cefr) as CefrCode) || scoreToCefr(peak);
+      const { data: profList } = await profQuery.limit(1);
+      const prof = profList && profList.length > 0 ? profList[0] : null;
+
+      const resolvedCode = String(prof?.student_code || prof?.student_id || cleanId || 'N/A').toUpperCase();
+
+      // 2. Lấy điểm thi thực tế gần nhất (loại trừ các lượt test lỗi < 10đ) theo đúng MSSV
+      let latestMatchScore: number | null = null;
+      let hasVar = false;
+
+      if (resolvedCode && resolvedCode !== 'N/A') {
+        const { data: recentMatches } = await supabase
+          .from('matches')
+          .select('final_score, player1_score, player2_score, player1_code, player2_code, live_status')
+          .or(`player1_code.ilike.${resolvedCode},player2_code.ilike.${resolvedCode}`)
+          .order('created_at', { ascending: false })
+          .limit(5);
+
+        if (recentMatches && recentMatches.length > 0) {
+          hasVar = recentMatches.some((m: any) => m.live_status === 'VAR_VERIFIED');
+          const validScores = recentMatches
+            .map((m: any) => {
+              const isP2 = String(m.player2_code || '').toUpperCase() === resolvedCode;
+              return Number(isP2 ? (m.player2_score ?? m.final_score ?? 0) : (m.player1_score ?? m.final_score ?? 0));
+            })
+            .filter((s: number) => s >= 10);
+
+          if (validScores.length > 0) {
+            latestMatchScore = validScores[0];
+          }
+        }
+      }
+
+      // 3. Ưu tiên điểm chuẩn trong profiles; chỉ dùng điểm trận mới nhất nếu profiles chưa có điểm
+      const profilePeak = Number(prof?.peak_score ?? 0);
+      const finalScore = profilePeak > 0
+        ? profilePeak
+        : (latestMatchScore !== null ? latestMatchScore : target.peakScore);
+
+      const resolvedCefr = ((prof?.current_cefr || prof?.cefr_level) as CefrCode) || scoreToCefr(finalScore);
+      const tick: VerifyTick = hasVar ? 'GOLD' : (prof || latestMatchScore !== null ? 'BLUE' : 'GREY');
+
       const updatedSlot: PlayerSlot = {
-        studentCode: cleanId,
-        fullName: prof?.full_name || target.fullName || `Thí sinh ${cleanId}`,
+        studentCode: resolvedCode !== 'N/A' ? resolvedCode : target.studentCode,
+        fullName: prof?.full_name || target.fullName || `Thí sinh ${resolvedCode}`,
         cefrLevel: resolvedCefr,
-        peakScore: peak,
+        peakScore: finalScore,
         eloRating: Number(prof?.elo_rating || 1200),
         verifyTick: tick,
       };
@@ -183,9 +215,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       else setP2(updatedSlot);
 
       setNoticeMsg(
-        prof || (recentMatches && recentMatches.length > 0)
-          ? `✅ Đã tải hồ sơ ${updatedSlot.fullName} (${cleanId}) • Trình ${resolvedCefr} (${peak}đ)`
-          : `ℹ️ Chưa thấy lịch sử thi trên Supabase cho ${cleanId}, đang dùng mức trình tạm tính.`
+        prof || latestMatchScore !== null
+          ? `✅ Đã tải hồ sơ ${updatedSlot.fullName} (${updatedSlot.studentCode}) • Trình ${resolvedCefr} (${finalScore}đ)`
+          : `ℹ️ Chưa thấy hồ sơ trên Supabase cho "${rawInput || rawName}", bạn có thể nhập tay điểm & bậc CEFR.`
       );
     } finally {
       setLoadingSlot(null);
@@ -319,11 +351,12 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       <View style={{ flexDirection: 'row', gap: 6 }}>
         <TextInput
           style={[styles.input, { flex: 1 }]}
-          placeholder="VD: 268110..."
+          placeholder="VD: 2685012..."
           placeholderTextColor="#64748B"
           autoCapitalize="characters"
           value={player.studentCode}
           onChangeText={(txt) => setPlayer({ ...player, studentCode: txt })}
+          onSubmitEditing={() => handleLookupPlayer(slotNum)}
         />
         <TouchableOpacity
           style={styles.lookupBtn}
@@ -347,6 +380,7 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
             placeholderTextColor="#64748B"
             value={player.fullName}
             onChangeText={(txt) => setPlayer({ ...player, fullName: txt })}
+            onSubmitEditing={() => handleLookupPlayer(slotNum)}
           />
         </View>
         <View style={{ width: 95 }}>
@@ -398,7 +432,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
               Hệ thống đối chiếu bậc CEFR (A1–C2) và điểm AI thực tế của 2 thành viên để ghép cặp cân bằng (VD: cặp B1 + B1 đấu với cặp B1 + B1 khác), ngăn chặn tình trạng lệch trình quá mức.
             </Text>
 
-            {/* 1. CHỌN THỂ THỨC GHÉP CẶP: ROLEPLAY HOẶC RELAY */}
             <Text style={styles.label}>1. Chọn Thể Thức Thi Đấu Cặp Đôi:</Text>
             <View style={styles.modeSwitchRow}>
               <TouchableOpacity
@@ -422,7 +455,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
               </TouchableOpacity>
             </View>
 
-            {/* 2. CHỌN BẢNG ĐẤU & TRẦN ĐIỂM CEFR */}
             <Text style={[styles.label, { marginTop: 12 }]}>2. Chọn Bảng Đấu & Trần Điểm CEFR:</Text>
             <View style={styles.presetGrid}>
               {DIVISION_PRESETS.map((div) => (
@@ -441,7 +473,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
               ))}
             </View>
 
-            {/* Tùy chọn biên độ lệch trình nội bộ */}
             <TouchableOpacity
               style={styles.toleranceToggle}
               onPress={() => setAllowLevelGap((v) => !v)}
@@ -453,7 +484,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
               </Text>
             </TouchableOpacity>
 
-            {/* 3. KHUNG NHẬP THÔNG TIN 2 THÀNH VIÊN */}
             <View style={styles.playersGrid}>
               {renderPlayerCard(1, p1, setP1)}
               {renderPlayerCard(2, p2, setP2)}
@@ -471,7 +501,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
               </Text>
             </TouchableOpacity>
 
-            {/* KẾT QUẢ THẨM ĐỊNH CẶP ĐẤU */}
             {validatedResult && (
               <View style={styles.resultBox}>
                 <View style={styles.resultHeader}>
