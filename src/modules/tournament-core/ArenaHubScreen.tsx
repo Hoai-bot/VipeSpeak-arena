@@ -1597,11 +1597,3 @@ const styles = StyleSheet.create({
   },
   confirmVarBtnText: { color: '#020617', fontSize: 12, fontWeight: '900' },
 });
-```[cite: 9]
-
-Sau khi lưu file xong, bạn đẩy đồng loạt cả 2 file `ArenaHubScreen.tsx` và `ArenaStageScreen.tsx` lên Vercel bằng lệnh:
-
-```bash
-git add src/modules/tournament-core/ArenaHubScreen.tsx src/modules/tournament-core/ArenaStageScreen.tsx
-git commit -m "feat: optimize ArenaHubScreen VAR scoring, profile sync, and stage resilience"
-git push origin main
