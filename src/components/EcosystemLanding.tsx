@@ -180,14 +180,17 @@ export default function EcosystemLanding({
   ];
 
   const handleLookup = async () => {
-    const q = searchQuery.trim();
-    if (!q) {
+    const rawQ = searchQuery.trim();
+    if (!rawQ) {
       setErrorMsg(isVi ? 'Vui lòng nhập MSSV hoặc Họ tên sinh viên để tra cứu.' : 'Please enter Student ID or Name.');
       return;
     }
 
+    const q = rawQ.replace(/^SPEAK-/i, '').trim();
+
     setErrorMsg('');
     setLoading(true);
+    setPlayingAudioUrl(null);
     try {
       if (!supabase) {
         throw new Error(isVi ? 'Chưa kết nối được máy chủ Supabase.' : 'Supabase client unavailable.');
@@ -195,28 +198,50 @@ export default function EcosystemLanding({
 
       const mergedResults: PassportHistoryRecord[] = [];
 
-      const { data: matchRows } = await supabase
-        .from('matches')
-        .select('*')
-        .or(`player1_code.ilike.%${q}%,player2_code.ilike.%${q}%,player1_name.ilike.%${q}%,player2_name.ilike.%${q}%`)
-        .order('created_at', { ascending: false })
-        .limit(10);
+      const [matchRes, subRes, profRes] = await Promise.all([
+        supabase
+          .from('matches')
+          .select('*')
+          .neq('round_name', 'CLASS_LIVE_BROADCAST')
+          .or(`player1_code.ilike.%${q}%,player2_code.ilike.%${q}%,player1_name.ilike.%${q}%,player2_name.ilike.%${q}%`)
+          .order('created_at', { ascending: false })
+          .limit(15),
+        supabase
+          .from('submissions')
+          .select('id, student_name, student_code, mode, cefr_level, score, manual_score, transcript, feedback, audio_url, created_at')
+          .or(`student_code.ilike.%${q}%,student_name.ilike.%${q}%`)
+          .order('created_at', { ascending: false })
+          .limit(15),
+        supabase
+          .from('profiles')
+          .select('*')
+          .or(`student_code.ilike.%${q}%,student_id.ilike.%${q}%,full_name.ilike.%${q}%`)
+          .limit(1)
+          .maybeSingle(),
+      ]);
 
-      if (Array.isArray(matchRows)) {
-        matchRows.forEach((m: any) => {
+      if (Array.isArray(matchRes.data)) {
+        matchRes.data.forEach((m: any) => {
           const isP2 =
             String(m.player2_code || '').toLowerCase().includes(q.toLowerCase()) ||
             String(m.player2_name || '').toLowerCase().includes(q.toLowerCase());
+          const p2Raw = Number(m.player2_score || 0);
+          const resolvedScore = isP2
+            ? p2Raw > 0
+              ? p2Raw
+              : Number(m.final_score ?? m.player1_score ?? 0)
+            : Number(m.player1_score ?? m.final_score ?? 0);
+
           mergedResults.push({
             id: `match-${m.id}`,
             student_name: isP2 ? m.player2_name || 'Thí sinh 2' : m.player1_name || 'Thí sinh 1',
             student_code: isP2 ? m.player2_code || q.toUpperCase() : m.player1_code || q.toUpperCase(),
             mode: m.mode || 'SOLO',
             cefr_level: m.cefr_level || 'B1',
-            score: Number(isP2 ? m.player2_score ?? m.final_score ?? 0 : m.player1_score ?? m.final_score ?? 0),
+            score: resolvedScore,
             transcript: m.prompt_data?.motion_en || 'Arena Official Match',
             feedback: m.ai_feedback?.vi || m.ai_feedback?.en || 'Đã hoàn thành lượt thi đấu trên sàn Arena.',
-            audio_url: isP2 ? m.player2_audio_url : m.player1_audio_url,
+            audio_url: isP2 ? m.player2_audio_url || m.player1_audio_url : m.player1_audio_url,
             is_var_verified: m.live_status === 'VAR_VERIFIED',
             created_at: m.created_at,
             source: 'ARENA_MATCH',
@@ -224,15 +249,8 @@ export default function EcosystemLanding({
         });
       }
 
-      const { data: subRows } = await supabase
-        .from('submissions')
-        .select('id, student_name, student_code, mode, cefr_level, score, manual_score, transcript, feedback, audio_url, created_at')
-        .or(`student_code.ilike.%${q}%,student_name.ilike.%${q}%`)
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      if (Array.isArray(subRows)) {
-        subRows.forEach((s: any) => {
+      if (Array.isArray(subRes.data)) {
+        subRes.data.forEach((s: any) => {
           mergedResults.push({
             id: `sub-${s.id}`,
             student_name: s.student_name,
@@ -250,13 +268,32 @@ export default function EcosystemLanding({
         });
       }
 
+      // Nếu chưa có lượt đấu nào nhưng đã có hồ sơ trong bảng profiles
+      if (mergedResults.length === 0 && profRes.data) {
+        const prof = profRes.data;
+        mergedResults.push({
+          id: `prof-${prof.id}`,
+          student_name: prof.full_name || q.toUpperCase(),
+          student_code: prof.student_code || prof.student_id || q.toUpperCase(),
+          mode: 'CEFR_PROFILE',
+          cefr_level: prof.current_cefr || prof.cefr_level || 'B1',
+          score: Number(prof.peak_score || 0),
+          transcript: 'Hồ sơ định danh năng lực nói SPEAK-ID đã được khởi tạo trên hệ thống.',
+          feedback: `Huy hiệu: ${prof.badge_title || 'Arena Competitor'} • ELO: ${prof.elo_rating || 1200}`,
+          audio_url: null,
+          is_var_verified: false,
+          created_at: prof.created_at || new Date().toISOString(),
+          source: 'CEFR_SUBMISSION',
+        });
+      }
+
       mergedResults.sort((a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime());
 
       if (mergedResults.length === 0) {
         setErrorMsg(
           isVi
-            ? `Không tìm thấy hồ sơ thi đấu nào khớp với "${q}". Hãy thử lại bằng MSSV chính xác.`
-            : `No speaking records found matching "${q}".`
+            ? `Không tìm thấy hồ sơ thi đấu nào khớp với "${rawQ}". Hãy thử lại bằng MSSV chính xác.`
+            : `No speaking records found matching "${rawQ}".`
         );
         setRecords([]);
         setIsDemo(false);
@@ -274,6 +311,7 @@ export default function EcosystemLanding({
   const handleResetDemo = () => {
     setSearchQuery('2685014');
     setErrorMsg('');
+    setPlayingAudioUrl(null);
     setRecords(DEMO_RECORDS);
     setIsDemo(true);
   };
@@ -285,7 +323,7 @@ export default function EcosystemLanding({
   const primaryStudent = records[0];
   const speakIdCode =
     primaryStudent?.student_code && primaryStudent.student_code !== 'GUEST'
-      ? `SPEAK-${primaryStudent.student_code.toUpperCase()}`
+      ? `SPEAK-${primaryStudent.student_code.toUpperCase().replace(/^SPEAK-/, '')}`
       : 'SPEAK-GUEST-2026';
 
   const hasVarVerified = records.some((r) => r.is_var_verified);
@@ -1127,3 +1165,13 @@ const styles = StyleSheet.create({
   pillarTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', marginTop: 10 },
   pillarDesc: { color: '#94A3B8', fontSize: 12, lineHeight: 18, marginTop: 6 },
 });
+```[cite: 13]
+
+---
+
+### Lệnh Đẩy Lên Vercel
+
+```bash
+git add src/components/EcosystemLanding.tsx
+git commit -m "fix: filter broadcast rows, normalize SPEAK-ID lookup, and sync pair scores on landing"
+git push origin main

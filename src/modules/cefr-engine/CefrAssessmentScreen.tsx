@@ -1,6 +1,15 @@
 // E:\DuAnAI\VipeSpeak-arena\src\modules\cefr-engine\CefrAssessmentScreen.tsx
 import React, { useState, useRef, useEffect } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, ActivityIndicator, TextInput } from 'react-native';
+import {
+  View,
+  Text,
+  TouchableOpacity,
+  StyleSheet,
+  ScrollView,
+  ActivityIndicator,
+  TextInput,
+  Platform,
+} from 'react-native';
 import { supabase } from '../../utils/supabase';
 
 interface Props {
@@ -16,6 +25,20 @@ interface AssessmentPart {
   targetLevel: string;
   promptEn: string;
   guideVi: string;
+}
+
+interface PhonemeErrorItem {
+  word: string;
+  expectedIpa: string;
+  actualSound?: string;
+  issueType?: string;
+  reasonVi: string;
+}
+
+interface PhonemeAuditData {
+  phonemeAccuracyScore?: number;
+  ipaFeedbackSummary?: string;
+  phonemeErrors?: PhonemeErrorItem[];
 }
 
 const CEFR_EXAM_PARTS: AssessmentPart[] = [
@@ -80,11 +103,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
       feedback: string;
       criteria: any;
       wpm?: number;
-      phonemeAnalysis?: {
-        phonemeAccuracyScore?: number;
-        ipaHighlight?: string[];
-        stressAndEndingNote?: string;
-      } | null;
+      phonemeAnalysis?: PhonemeAuditData | null;
     }[]
   >([]);
 
@@ -93,6 +112,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
   const streamRef = useRef<MediaStream | null>(null);
   const peakVolumeRef = useRef<number>(0);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const activeMimeTypeRef = useRef<string>('audio/webm');
 
   useEffect(() => {
     if (!isRecording) return;
@@ -163,11 +183,21 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         monitorMic();
       }
 
-      const mimeType = (window as any).MediaRecorder?.isTypeSupported?.('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : 'audio/webm';
-      const recorder = new (window as any).MediaRecorder(stream, { mimeType });
+      // Chọn định dạng tương thích đa trình duyệt (Chrome Android + Safari iOS)
+      const MR = (window as any).MediaRecorder;
+      let chosenMime = '';
+      if (MR?.isTypeSupported?.('audio/webm;codecs=opus')) {
+        chosenMime = 'audio/webm;codecs=opus';
+      } else if (MR?.isTypeSupported?.('audio/webm')) {
+        chosenMime = 'audio/webm';
+      } else if (MR?.isTypeSupported?.('audio/mp4')) {
+        chosenMime = 'audio/mp4';
+      }
+
+      const recorder = chosenMime ? new MR(stream, { mimeType: chosenMime }) : new MR(stream);
+      activeMimeTypeRef.current = recorder.mimeType || chosenMime || 'audio/webm';
       mediaRecorderRef.current = recorder;
+
       recorder.ondataavailable = (e: any) => {
         if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
       };
@@ -179,9 +209,17 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
   };
 
   const stopAndGradePart = () => {
-    if (!mediaRecorderRef.current || mediaRecorderRef.current.state === 'inactive') return;
+    const recorder = mediaRecorderRef.current;
+    if (!recorder) return;
 
-    mediaRecorderRef.current.onstop = async () => {
+    setIsRecording(false);
+    setIsGrading(true);
+
+    let isProcessed = false;
+    const processRecordedAudio = async () => {
+      if (isProcessed) return;
+      isProcessed = true;
+
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((tr) => tr.stop());
         streamRef.current = null;
@@ -192,21 +230,24 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
       }
       setLiveMicLevel(0);
 
-      if (peakVolumeRef.current < 3) {
+      const mimeUsed = activeMimeTypeRef.current || 'audio/webm';
+      const audioBlob = new Blob(chunksRef.current, { type: mimeUsed });
+
+      if (peakVolumeRef.current < 1.5 && audioBlob.size < 1500) {
         setIsGrading(false);
         setErrorMsg(
-          '⚠️ Micro không thu được tiếng nói (tín hiệu âm thanh bằng 0). Hãy kiểm tra biểu tượng Micro trên thanh địa chỉ trình duyệt rồi thu lại!'
+          '⚠️ Micro không thu được tiếng nói (tín hiệu âm thanh quá nhỏ). Hãy kiểm tra quyền Micro trên thanh địa chỉ trình duyệt rồi thu lại!'
         );
         return;
       }
 
-      const audioBlob = new Blob(chunksRef.current, { type: 'audio/webm' });
       const currentPart = CEFR_EXAM_PARTS[partIdx];
       const recordedDuration = Math.max(1, timerSec);
+      const fileExt = mimeUsed.includes('mp4') ? 'm4a' : 'webm';
 
       try {
         const fd = new FormData();
-        fd.append('audio', audioBlob, `cefr_part_${currentPart.partNumber}.webm`);
+        fd.append('audio', audioBlob, `cefr_part_${currentPart.partNumber}.${fileExt}`);
         fd.append(
           'prompt',
           currentPart.partNumber === 1
@@ -221,25 +262,41 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
           (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
         const apiBaseUrl = isLocalhost ? 'https://vipespeak-arena.vercel.app' : '';
 
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 25000);
+
         let data: any = null;
         try {
-          const res = await fetch(`${apiBaseUrl}/api/grade-audio`, { method: 'POST', body: fd });
+          const res = await fetch(`${apiBaseUrl}/api/grade-audio`, {
+            method: 'POST',
+            body: fd,
+            signal: controller.signal,
+          });
           const rawText = await res.text();
           data = JSON.parse(rawText);
-        } catch {
-          const simScore = Math.min(94, Math.max(68, 72 + Math.min(18, recordedDuration * 2)));
-          data = {
-            score: simScore,
-            transcript: `[Local Preview Audio • ${recordedDuration}s] ${currentPart.promptEn}`,
-            feedback: `Đánh giá thử nghiệm cục bộ (${recordedDuration}s): Phát âm rõ ràng, ngữ điệu ổn định.`,
-            criteria: {
-              pronunciation: simScore,
-              fluency: simScore - 2,
-              vocabulary: simScore + 1,
-              grammar: simScore - 1,
-            },
-            speechMetrics: { wpm: 118 },
-          };
+        } catch (fetchErr: any) {
+          if (fetchErr?.name === 'AbortError') {
+            throw new Error('Máy chủ AI phản hồi chậm (quá 25 giây). Vui lòng nộp lại phần này!');
+          }
+          if (isLocalhost) {
+            const simScore = Math.min(94, Math.max(68, 72 + Math.min(18, recordedDuration * 2)));
+            data = {
+              score: simScore,
+              transcript: `[Local Preview Audio • ${recordedDuration}s] ${currentPart.promptEn}`,
+              feedback: `Đánh giá thử nghiệm cục bộ (${recordedDuration}s): Phát âm rõ ràng, ngữ điệu ổn định.`,
+              criteria: {
+                pronunciation: simScore,
+                fluency: simScore - 2,
+                vocabulary: simScore + 1,
+                grammar: simScore - 1,
+              },
+              speechMetrics: { wpm: 118 },
+            };
+          } else {
+            throw fetchErr;
+          }
+        } finally {
+          clearTimeout(timeoutId);
         }
 
         const newRecord = {
@@ -268,9 +325,18 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
       }
     };
 
-    setIsRecording(false);
-    setIsGrading(true);
-    mediaRecorderRef.current.stop();
+    if (recorder.state !== 'inactive') {
+      recorder.onstop = processRecordedAudio;
+      try {
+        recorder.stop();
+      } catch {
+        processRecordedAudio();
+      }
+      // Dự phòng 900ms nếu trình duyệt iOS/Zalo không kích hoạt onstop
+      setTimeout(processRecordedAudio, 900);
+    } else {
+      processRecordedAudio();
+    }
   };
 
   const finalizeCefrCertificate = async (results: typeof partResults) => {
@@ -281,7 +347,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     const cleanCode = studentCode.trim().toUpperCase().replace(/^SPEAK-/, '');
     const cleanName = studentName.trim();
 
-    // 1. Kiểm tra hồ sơ hiện có để áp dụng Khóa Sàn CEFR (không tụt hạng nếu lần test sau điểm thấp hơn)
+    // 1. Áp dụng Khóa Sàn CEFR (không tụt hạng nếu lần test sau điểm thấp hơn)
     const { data: existingProf } = await supabase
       .from('profiles')
       .select('*')
@@ -347,8 +413,9 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
       : 'https://vipespeak-arena.vercel.app';
+  const cleanCodeDisplay = studentCode.trim().toUpperCase().replace(/^SPEAK-/, '');
   const certVerifyUrl = `${currentOrigin}/?verify_cefr=${encodeURIComponent(
-    studentCode.trim().toUpperCase()
+    cleanCodeDisplay
   )}&level=${finalCefr.level}`;
   const qrImageUrl = `https://api.qrserver.com/v1/create-qr-code/?size=130x130&data=${encodeURIComponent(certVerifyUrl)}`;
 
@@ -400,6 +467,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
                 style={styles.input}
                 placeholder="Mã số sinh viên (VD: 2685014) (*)"
                 placeholderTextColor="#64748B"
+                autoCapitalize="characters"
                 value={studentCode}
                 onChangeText={setStudentCode}
               />
@@ -448,13 +516,13 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
                         styles.micMeterFill,
                         {
                           width: `${Math.max(4, liveMicLevel)}%`,
-                          backgroundColor: liveMicLevel > 8 ? '#10B981' : '#F43F5E',
+                          backgroundColor: liveMicLevel > 6 ? '#10B981' : '#F43F5E',
                         },
                       ]}
                     />
                   </View>
                   <Text style={styles.micMeterHint}>
-                    {liveMicLevel > 8
+                    {liveMicLevel > 6
                       ? '🎙️ Đang nhận tín hiệu giọng nói rõ nét'
                       : '⚠️ Chưa thấy tín hiệu micro — hãy nói gần mic hơn'}
                   </Text>
@@ -475,7 +543,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
               </Text>
               <Text style={styles.certStudentName}>{studentName.toUpperCase()}</Text>
               <Text style={styles.certStudentCode}>
-                SPEAK-{studentCode.trim().toUpperCase()} • MSSV: {studentCode.toUpperCase()}
+                SPEAK-{cleanCodeDisplay} • MSSV: {cleanCodeDisplay}
               </Text>
 
               <View style={[styles.cefrLevelBox, { borderColor: `${finalCefr.color}66` }]}>
@@ -486,19 +554,21 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
                 <Text style={styles.cefrScoreSub}>Điểm tổng hợp: {overallAvg} / 100 điểm</Text>
               </View>
 
-              <View style={styles.qrRow}>
-                {React.createElement('img', {
-                  src: qrImageUrl,
-                  alt: 'CEFR Verification QR',
-                  style: { width: 100, height: 100, borderRadius: 10, backgroundColor: '#FFF', padding: 4 },
-                })}
-                <View style={{ flex: 1, justifyContent: 'center' }}>
-                  <Text style={styles.qrTitle}>🔍 MÃ QR XÁC THỰC HỘ CHIẾU SPEAK-ID</Text>
-                  <Text style={styles.qrDesc}>
-                    Quét mã QR để kiểm tra tính hợp lệ của chứng nhận CEFR {finalCefr.level} trên hệ sinh thái VipeSpeak Arena.
-                  </Text>
+              {Platform.OS === 'web' && (
+                <View style={styles.qrRow}>
+                  {React.createElement('img', {
+                    src: qrImageUrl,
+                    alt: 'CEFR Verification QR',
+                    style: { width: 100, height: 100, borderRadius: 10, backgroundColor: '#FFF', padding: 4 },
+                  })}
+                  <View style={{ flex: 1, justifyContent: 'center' }}>
+                    <Text style={styles.qrTitle}>🔍 MÃ QR XÁC THỰC HỘ CHIẾU SPEAK-ID</Text>
+                    <Text style={styles.qrDesc}>
+                      Quét mã QR để kiểm tra tính hợp lệ của chứng nhận CEFR {finalCefr.level} trên hệ sinh thái VipeSpeak Arena.
+                    </Text>
+                  </View>
                 </View>
-              </View>
+              )}
 
               {partResults.map((r) => (
                 <View key={r.part} style={styles.partResultRow}>
@@ -513,14 +583,17 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
                       <Text style={styles.ipaInlineTitle}>
                         🔬 Âm vị IPA: {Math.round(Number(r.phonemeAnalysis.phonemeAccuracyScore || r.score))}/100
                       </Text>
-                      {Array.isArray(r.phonemeAnalysis.ipaHighlight) &&
-                        r.phonemeAnalysis.ipaHighlight.length > 0 && (
+                      {Array.isArray(r.phonemeAnalysis.phonemeErrors) &&
+                        r.phonemeAnalysis.phonemeErrors.length > 0 && (
                           <Text style={styles.ipaInlineWords}>
-                            Từ cần luyện: {r.phonemeAnalysis.ipaHighlight.join('  •  ')}
+                            Từ cần luyện:{' '}
+                            {r.phonemeAnalysis.phonemeErrors
+                              .map((e) => `${e.word} ${e.expectedIpa}`)
+                              .join('  •  ')}
                           </Text>
                         )}
-                      {r.phonemeAnalysis.stressAndEndingNote ? (
-                        <Text style={styles.ipaInlineNote}>{r.phonemeAnalysis.stressAndEndingNote}</Text>
+                      {r.phonemeAnalysis.ipaFeedbackSummary ? (
+                        <Text style={styles.ipaInlineNote}>{r.phonemeAnalysis.ipaFeedbackSummary}</Text>
                       ) : null}
                     </View>
                   )}
@@ -536,7 +609,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
                 {onCompletedNavigateProfile && (
                   <TouchableOpacity
                     style={[styles.secondaryBtn, { flex: 1, minWidth: 180 }]}
-                    onPress={() => onCompletedNavigateProfile(studentCode.trim().toUpperCase())}
+                    onPress={() => onCompletedNavigateProfile(cleanCodeDisplay)}
                   >
                     <Text style={styles.secondaryBtnText}>🪪 MỞ HỘ CHIẾU SPEAK-ID</Text>
                   </TouchableOpacity>

@@ -8,6 +8,8 @@ export const ARENA_TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     nav_cefr_test: '🎓 Kiểm Tra CEFR',
     nav_profile: '👤 Hồ Sơ & Lịch Sử',
     nav_organizer: '💼 Đơn Vị Tổ Chức',
+    nav_doubles: '🤝 Ghép Cặp 2vs2',
+    nav_events: '📅 Sự Kiện & Ảnh Giải',
     hero_badge: 'NỀN TẢNG THI ĐẤU & ĐÁNH GIÁ NĂNG LỰC NÓI CHUẨN QUỐC TẾ',
     hero_title: 'CHINH PHỤC ĐỈNH CAO GIAO TIẾP & TRANH BIỆN TIẾNG ANH',
     hero_subtitle: 'Thi đấu Solo, Tiếp sức Relay, Nhập vai Roleplay & Tranh biện Debate 1v1 cùng giám khảo AI thời gian thực.',
@@ -38,6 +40,8 @@ export const ARENA_TRANSLATIONS: Record<AppLang, Record<string, string>> = {
     nav_cefr_test: '🎓 CEFR Placement',
     nav_profile: '👤 Profile & History',
     nav_organizer: '💼 Organizer Portal',
+    nav_doubles: '🤝 Doubles 2v2',
+    nav_events: '📅 Events & Gallery',
     hero_badge: 'GLOBAL STANDARD AI SPEAKING TOURNAMENT & ASSESSMENT PLATFORM',
     hero_title: 'MASTER ENGLISH SPEAKING & LIVE DEBATE ARENA',
     hero_subtitle: 'Compete in Solo, Team Relay, Situational Roleplay & 1v1 Live Debate powered by real-time AI Examiners.',
@@ -69,6 +73,17 @@ export function getBilingualText(
   lang: AppLang
 ): string {
   if (!jsonField) return '';
-  if (typeof jsonField === 'string') return jsonField;
-  return jsonField[lang] || jsonField.en || jsonField.vi || '';
+  if (typeof jsonField === 'string') {
+    const trimmed = jsonField.trim();
+    if (trimmed.startsWith('{') && trimmed.endsWith('}')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        return parsed?.[lang] || parsed?.vi || parsed?.en || trimmed;
+      } catch {
+        return trimmed;
+      }
+    }
+    return trimmed;
+  }
+  return jsonField[lang] || jsonField.vi || jsonField.en || '';
 }
