@@ -182,6 +182,7 @@ export default function ArenaHubScreen({
   // State Phòng Thẩm Định Giảng Viên (Audio VAR)
   const [varScoreInputs, setVarScoreInputs] = useState<Record<string, { p1: string; p2: string }>>({});
   const [savingVarId, setSavingVarId] = useState<string | null>(null);
+  const [varSearchQuery, setVarSearchQuery] = useState<string>('');
 
   useEffect(() => {
     loadArenaData();
@@ -202,8 +203,19 @@ export default function ArenaHubScreen({
   const fetchMatchesRealtime = async () => {
     if (!supabase) return;
     const [liveRes, recentRes] = await Promise.all([
-      supabase.from('matches').select('*').eq('is_live', true).order('created_at', { ascending: false }).limit(10),
-      supabase.from('matches').select('*').order('created_at', { ascending: false }).limit(20),
+      supabase
+        .from('matches')
+        .select('*')
+        .eq('is_live', true)
+        .neq('round_name', 'CLASS_LIVE_BROADCAST')
+        .order('created_at', { ascending: false })
+        .limit(12),
+      supabase
+        .from('matches')
+        .select('*')
+        .neq('round_name', 'CLASS_LIVE_BROADCAST')
+        .order('created_at', { ascending: false })
+        .limit(60),
     ]);
     if (liveRes.data) setLiveMatches(liveRes.data as LiveMatchItem[]);
     if (recentRes.data) setRecentMatches(recentRes.data as LiveMatchItem[]);
@@ -216,8 +228,19 @@ export default function ArenaHubScreen({
 
       const [tourneyRes, liveRes, recentRes, rankRes] = await Promise.all([
         supabase.from('tournaments').select('*').order('created_at', { ascending: false }),
-        supabase.from('matches').select('*').eq('is_live', true).order('created_at', { ascending: false }).limit(10),
-        supabase.from('matches').select('*').order('created_at', { ascending: false }).limit(20),
+        supabase
+          .from('matches')
+          .select('*')
+          .eq('is_live', true)
+          .neq('round_name', 'CLASS_LIVE_BROADCAST')
+          .order('created_at', { ascending: false })
+          .limit(12),
+        supabase
+          .from('matches')
+          .select('*')
+          .neq('round_name', 'CLASS_LIVE_BROADCAST')
+          .order('created_at', { ascending: false })
+          .limit(60),
         supabase
           .from('profiles')
           .select('id, full_name, student_id, elo_rating, current_cefr, wins, total_matches, avg_wpm')
@@ -321,6 +344,27 @@ export default function ArenaHubScreen({
     }
   };
 
+  // Đồng bộ điểm thẩm định VAR lên hồ sơ SPEAK-ID (profiles) của thí sinh
+  const syncVarVerifiedProfile = async (studentCode: string | undefined, verifiedScore: number) => {
+    if (!supabase || !studentCode) return;
+    const cleanCode = String(studentCode).trim().toUpperCase();
+    if (!cleanCode || cleanCode === 'PARTNER_B' || cleanCode === 'INSTRUCTOR') return;
+
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('id, peak_score')
+      .or(`student_code.eq.${cleanCode},student_id.eq.${cleanCode}`)
+      .maybeSingle();
+
+    if (prof?.id) {
+      const nextPeak = Math.max(Number(prof.peak_score || 0), verifiedScore);
+      await supabase
+        .from('profiles')
+        .update({ peak_score: nextPeak })
+        .eq('id', prof.id);
+    }
+  };
+
   // Giảng viên chốt điểm thẩm định Audio VAR
   const handleConfirmVarScore = async (match: LiveMatchItem) => {
     if (!supabase) return;
@@ -337,8 +381,11 @@ export default function ArenaHubScreen({
     setHubStatusMsg('');
     try {
       const isPair = match.mode === 'RELAY' || match.mode === 'ROLEPLAY';
+      // Không chia đôi với 0 nếu cặp đôi thu gộp 1 lượt
       const newFinal = isPair
-        ? Math.min(100, Math.round((p1Score + p2Score) / 2 + 5))
+        ? p2Score > 0
+          ? Math.min(100, Math.round((p1Score + p2Score) / 2 + 5))
+          : p1Score
         : match.player2_name
         ? Math.max(p1Score, p2Score)
         : p1Score;
@@ -358,6 +405,12 @@ export default function ArenaHubScreen({
         .eq('id', match.id);
 
       if (error) throw error;
+
+      // Đồng bộ điểm mới sang bảng profiles
+      await Promise.all([
+        syncVarVerifiedProfile(match.player1_code, Math.round(p1Score)),
+        p2Score > 0 ? syncVarVerifiedProfile(match.player2_code, Math.round(p2Score)) : Promise.resolve(),
+      ]);
 
       setRecentMatches((prev) =>
         prev.map((item) =>
@@ -386,7 +439,7 @@ export default function ArenaHubScreen({
 
   // Xuất Bảng Điểm CSV chuẩn Excel (có UTF-8 BOM chống lỗi font tiếng Việt)
   const handleExportMatchesCsv = () => {
-    if (recentMatches.length === 0) {
+    if (filteredVarMatches.length === 0) {
       setHubStatusMsg(isVi ? '⚠️ Chưa có dữ liệu trận đấu để xuất file.' : '⚠️ No match data to export.');
       return;
     }
@@ -409,7 +462,7 @@ export default function ArenaHubScreen({
 
     const escapeCsv = (val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
-    const rows = recentMatches.map((m, idx) => [
+    const rows = filteredVarMatches.map((m, idx) => [
       idx + 1,
       m.room_code || m.id.slice(0, 6).toUpperCase(),
       m.mode,
@@ -471,6 +524,20 @@ export default function ArenaHubScreen({
     });
   }, [tournaments, filterVenue, filterMode, filterCefr]);
 
+  const filteredVarMatches = useMemo(() => {
+    const q = varSearchQuery.trim().toLowerCase();
+    if (!q) return recentMatches;
+    return recentMatches.filter(
+      (m) =>
+        String(m.player1_name || '').toLowerCase().includes(q) ||
+        String(m.player1_code || '').toLowerCase().includes(q) ||
+        String(m.player2_name || '').toLowerCase().includes(q) ||
+        String(m.player2_code || '').toLowerCase().includes(q) ||
+        String(m.room_code || '').toLowerCase().includes(q) ||
+        String(m.mode || '').toLowerCase().includes(q)
+    );
+  }, [recentMatches, varSearchQuery]);
+
   return (
     <View style={styles.container}>
       <View style={styles.innerMax}>
@@ -531,9 +598,7 @@ export default function ArenaHubScreen({
             </View>
           </View>
 
-          {/* =================================================================
-              HÓA ĐƠN THANH TOÁN VIETQR TỰ ĐỘNG VỀ TÀI KHOẢN CÔNG TY
-             ================================================================= */}
+          {/* HÓA ĐƠN THANH TOÁN VIETQR TỰ ĐỘNG VỀ TÀI KHOẢN CÔNG TY */}
           {createdInvoice && (
             <View style={styles.invoiceCard}>
               <View style={styles.invoiceHeader}>
@@ -594,9 +659,7 @@ export default function ArenaHubScreen({
             </View>
           )}
 
-          {/* =================================================================
-              FORM KHỞI TẠO GIẢI ĐẤU & BẢNG CHỌN GÓI VẬN HÀNH (CLUB / PRO / CENTER)
-             ================================================================= */}
+          {/* FORM KHỞI TẠO GIẢI ĐẤU & BẢNG CHỌN GÓI VẬN HÀNH */}
           {showCreateModal && (
             <View style={styles.builderCard}>
               <Text style={styles.builderTitle}>
@@ -608,7 +671,6 @@ export default function ArenaHubScreen({
                   : 'Includes Gemini IPA Audit + Teacher Audio VAR + Automated VietQR Billing'}
               </Text>
 
-              {/* 4 Thẻ Gói Cước */}
               <View style={styles.pkgGrid}>
                 {ARENA_PACKAGES.map((pkg) => {
                   const isSelected = pkg.key === selectedPkgKey;
@@ -790,9 +852,7 @@ export default function ArenaHubScreen({
             </TouchableOpacity>
           </View>
 
-          {/* =================================================================
-              TAB 1: SẢNH GIẢI ĐẤU, LIVESTREAM & BẢNG XẾP HẠNG ELO
-             ================================================================= */}
+          {/* TAB 1: SẢNH GIẢI ĐẤU, LIVESTREAM & BẢNG XẾP HẠNG ELO */}
           {hubTab === 'TOURNAMENTS' && (
             <>
               {liveMatches.length > 0 && (
@@ -980,9 +1040,7 @@ export default function ArenaHubScreen({
             </>
           )}
 
-          {/* =================================================================
-              TAB 2: PHÒNG THẨM ĐỊNH GIẢNG VIÊN ("AUDIO VAR LAB") + XUẤT BẢNG ĐIỂM
-             ================================================================= */}
+          {/* TAB 2: PHÒNG THẨM ĐỊNH GIẢNG VIÊN ("AUDIO VAR LAB") + XUẤT BẢNG ĐIỂM */}
           {hubTab === 'AUDIO_VAR' && (
             <View style={styles.varSection}>
               <View style={styles.varBanner}>
@@ -1004,14 +1062,26 @@ export default function ArenaHubScreen({
                     </Text>
                   </TouchableOpacity>
                 </View>
+
+                <TextInput
+                  style={[styles.input, { marginTop: 12 }]}
+                  placeholder={
+                    isVi
+                      ? '🔍 Tìm nhanh theo Họ tên, MSSV, Mã phòng hoặc Thể thức (SOLO / RELAY / ROLEPLAY)...'
+                      : '🔍 Filter by Student Name, ID, Room Code, or Mode...'
+                  }
+                  placeholderTextColor="#64748B"
+                  value={varSearchQuery}
+                  onChangeText={setVarSearchQuery}
+                />
               </View>
 
-              {recentMatches.length === 0 ? (
+              {filteredVarMatches.length === 0 ? (
                 <Text style={styles.emptyVarText}>
-                  {isVi ? 'Chưa có trận đấu nào được ghi nhận.' : 'No recorded matches yet.'}
+                  {isVi ? 'Không tìm thấy trận đấu nào phù hợp.' : 'No matching recorded matches found.'}
                 </Text>
               ) : (
-                recentMatches.map((m) => {
+                filteredVarMatches.map((m) => {
                   const draft = varScoreInputs[m.id] || {
                     p1: String(m.player1_score ?? 0),
                     p2: String(m.player2_score ?? 0),
@@ -1025,6 +1095,9 @@ export default function ArenaHubScreen({
                           <Text style={styles.modeBadge}>{m.mode}</Text>
                           <Text style={styles.cefrPill}>CEFR {m.cefr_level}</Text>
                           {m.room_code && <Text style={styles.roomChip}>🔑 {m.room_code}</Text>}
+                          {typeof m.final_score === 'number' && (
+                            <Text style={styles.finalPill}>Tổng: {m.final_score}đ</Text>
+                          )}
                         </View>
                         <Text style={[styles.varStatusBadge, isVerified && styles.varStatusVerified]}>
                           {isVerified
@@ -1476,6 +1549,15 @@ const styles = StyleSheet.create({
   },
   varTopRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   roomChip: { color: '#7DD3FC', fontSize: 11, fontWeight: '800' },
+  finalPill: {
+    backgroundColor: 'rgba(250,204,21,0.18)',
+    color: '#FDE047',
+    fontSize: 10.5,
+    fontWeight: '900',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
   varStatusBadge: { color: '#FCD34D', fontSize: 11, fontWeight: '800' },
   varStatusVerified: { color: '#6EE7B7' },
   varMatchTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
@@ -1515,3 +1597,11 @@ const styles = StyleSheet.create({
   },
   confirmVarBtnText: { color: '#020617', fontSize: 12, fontWeight: '900' },
 });
+```[cite: 9]
+
+Sau khi lưu file xong, bạn đẩy đồng loạt cả 2 file `ArenaHubScreen.tsx` và `ArenaStageScreen.tsx` lên Vercel bằng lệnh:
+
+```bash
+git add src/modules/tournament-core/ArenaHubScreen.tsx src/modules/tournament-core/ArenaStageScreen.tsx
+git commit -m "feat: optimize ArenaHubScreen VAR scoring, profile sync, and stage resilience"
+git push origin main
