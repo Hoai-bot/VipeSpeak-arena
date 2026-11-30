@@ -26,7 +26,11 @@ function derivePeakFloorLevel(peakScore: number, fallbackCefr: string): string {
   return fallbackCefr || 'B1';
 }
 
-// Nén ảnh Avatar thành vuông 200x200px trên trình duyệt
+function normalizeStudentCode(raw: string): string {
+  return raw.trim().toUpperCase().replace(/^SPEAK-/, '').trim();
+}
+
+// Nén ảnh Avatar thành vuông 240x240px và giải phóng bộ nhớ canvas
 function compressAvatarToBlob(file: File): Promise<{ blob: Blob; dataUrl: string }> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -34,7 +38,7 @@ function compressAvatarToBlob(file: File): Promise<{ blob: Blob; dataUrl: string
       const img = new (window as any).Image();
       img.onload = () => {
         const canvas = document.createElement('canvas');
-        const size = 200;
+        const size = 240;
         canvas.width = size;
         canvas.height = size;
         const ctx = canvas.getContext('2d');
@@ -45,6 +49,8 @@ function compressAvatarToBlob(file: File): Promise<{ blob: Blob; dataUrl: string
         const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
         canvas.toBlob(
           (blob) => {
+            canvas.width = 0;
+            canvas.height = 0;
             if (blob) resolve({ blob, dataUrl });
             else reject(new Error('Không thể nén ảnh đại diện'));
           },
@@ -75,22 +81,27 @@ export default function PlayerProfileScreen({
   const [isUploadingAvatar, setIsUploadingAvatar] = useState<boolean>(false);
   const [avatarStatusMsg, setAvatarStatusMsg] = useState<string>('');
 
-  const avatarCameraRef = useRef<any>(null);
   const avatarFileRef = useRef<any>(null);
 
   const loadPlayerProfileAndMatches = async (codeToLoad: string) => {
-    const cleanCode = codeToLoad.trim().toUpperCase();
+    const cleanCode = normalizeStudentCode(codeToLoad);
     if (!cleanCode || !supabase) return;
 
     setLoading(true);
     setAvatarStatusMsg('');
     try {
       const [profRes, matchesRes] = await Promise.all([
-        supabase.from('profiles').select('*').ilike('student_id', cleanCode).maybeSingle(),
+        supabase
+          .from('profiles')
+          .select('*')
+          .or(`student_code.ilike.${cleanCode},student_id.ilike.${cleanCode},speak_id.ilike.SPEAK-${cleanCode}`)
+          .limit(1)
+          .maybeSingle(),
         supabase
           .from('matches')
           .select('*')
           .or(`player1_code.ilike.${cleanCode},player2_code.ilike.${cleanCode}`)
+          .neq('round_name', 'CLASS_LIVE_BROADCAST')
           .order('created_at', { ascending: false })
           .limit(50),
       ]);
@@ -98,16 +109,17 @@ export default function PlayerProfileScreen({
       setProfileData(profRes.data || null);
       setMatchHistory(matchesRes.data || []);
 
-      // Tải Avatar đã lưu của thí sinh từ Supabase Storage (submissions/avatars/<MSSV>.jpg)
-      const { data: pubUrlObj } = supabase.storage
-        .from('submissions')
-        .getPublicUrl(`avatars/${cleanCode}.jpg`);
-      if (pubUrlObj?.publicUrl) {
-        setAvatarUrl(`${pubUrlObj.publicUrl}?t=${Date.now()}`);
-      } else if (profRes.data?.avatar_url) {
+      if (profRes.data?.avatar_url) {
         setAvatarUrl(profRes.data.avatar_url);
       } else {
-        setAvatarUrl('');
+        const { data: pubUrlObj } = supabase.storage
+          .from('submissions')
+          .getPublicUrl(`avatars/${cleanCode}.jpg`);
+        if (pubUrlObj?.publicUrl) {
+          setAvatarUrl(`${pubUrlObj.publicUrl}?t=${Date.now()}`);
+        } else {
+          setAvatarUrl('');
+        }
       }
     } finally {
       setLoading(false);
@@ -122,9 +134,9 @@ export default function PlayerProfileScreen({
 
   const handleAvatarSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const cleanCode = searchCode.trim().toUpperCase();
+    const cleanCode = normalizeStudentCode(searchCode);
     if (!cleanCode) {
-      setAvatarStatusMsg('⚠️ Vui lòng nhập MSSV vào ô tra cứu trước khi tải ảnh đại diện!');
+      setAvatarStatusMsg('⚠️ Vui lòng nhập MSSV vào ô tra cứu trước khi chụp/tải ảnh đại diện!');
       return;
     }
 
@@ -144,7 +156,14 @@ export default function PlayerProfileScreen({
         if (!upErr) {
           const { data: urlObj } = supabase.storage.from('submissions').getPublicUrl(storagePath);
           if (urlObj?.publicUrl) {
-            setAvatarUrl(`${urlObj.publicUrl}?t=${Date.now()}`);
+            const freshUrl = `${urlObj.publicUrl}?t=${Date.now()}`;
+            setAvatarUrl(freshUrl);
+            if (profileData?.id) {
+              await supabase
+                .from('profiles')
+                .update({ avatar_url: urlObj.publicUrl })
+                .eq('id', profileData.id);
+            }
           }
         }
       }
@@ -156,24 +175,40 @@ export default function PlayerProfileScreen({
     }
   };
 
-  const cleanSearch = searchCode.trim().toUpperCase();
+  const cleanSearch = normalizeStudentCode(searchCode);
   const totalMatches = matchHistory.length;
   const winsCount = matchHistory.filter(
-    (m) => (m.winner_code || '').toUpperCase() === cleanSearch
+    (m) => normalizeStudentCode(m.winner_code || '') === cleanSearch
   ).length;
   const winRate = totalMatches > 0 ? Math.round((winsCount / totalMatches) * 100) : 0;
 
   const allPlayerScores = matchHistory.map((m) => {
-    const isP2 = (m.player2_code || '').toUpperCase() === cleanSearch;
-    return Number(isP2 ? m.player2_score ?? m.final_score ?? 0 : m.player1_score ?? m.final_score ?? 0);
+    const isP2 = normalizeStudentCode(m.player2_code || '') === cleanSearch;
+    if (isP2) {
+      const p2Val = Number(m.player2_score || 0);
+      return p2Val > 0 ? p2Val : Number(m.final_score ?? m.player1_score ?? 0);
+    }
+    return Number(m.player1_score ?? m.final_score ?? 0);
   });
-  const peakScore = allPlayerScores.length > 0 ? Math.max(...allPlayerScores) : 0;
+  const historyPeak = allPlayerScores.length > 0 ? Math.max(...allPlayerScores) : 0;
+  const peakScore = Math.max(Number(profileData?.peak_score || 0), historyPeak);
+
   const hasVarVerified = matchHistory.some((m) => m.live_status === 'VAR_VERIFIED');
   const hasDebateMatch = matchHistory.some((m) => m.mode === 'DEBATE');
   const speakIdBadge = cleanSearch ? `SPEAK-${cleanSearch}` : 'SPEAK-ID-2026';
 
+  const latestMatchName = matchHistory.find((m) => {
+    const isP2 = normalizeStudentCode(m.player2_code || '') === cleanSearch;
+    return isP2 ? Boolean(m.player2_name) : Boolean(m.player1_name);
+  });
+  const resolvedMatchName = latestMatchName
+    ? normalizeStudentCode(latestMatchName.player2_code || '') === cleanSearch
+      ? latestMatchName.player2_name
+      : latestMatchName.player1_name
+    : '';
+
   const displayName =
-    profileData?.full_name || matchHistory[0]?.player1_name || cleanSearch || 'Thí sinh VipeSpeak Arena';
+    profileData?.full_name || resolvedMatchName || cleanSearch || 'Thí sinh VipeSpeak Arena';
   const fallbackInitial = displayName.charAt(0).toUpperCase();
 
   return (
@@ -253,35 +288,55 @@ export default function PlayerProfileScreen({
                       </View>
 
                       {Platform.OS === 'web' && (
-                        <>
-                          {/* @ts-ignore - Chụp selfie qua camera trước trên điện thoại */}
-                          <input
-                            ref={avatarCameraRef}
-                            type="file"
-                            accept="image/*"
-                            capture="user"
-                            style={{ display: 'none' }}
-                            onChange={(e: any) => handleAvatarSelected(e.target.files)}
-                          />
-                          {/* @ts-ignore - Tải ảnh từ thư viện máy */}
-                          <input
-                            ref={avatarFileRef}
-                            type="file"
-                            accept="image/*"
-                            style={{ display: 'none' }}
-                            onChange={(e: any) => handleAvatarSelected(e.target.files)}
-                          />
-                        </>
+                        // @ts-ignore
+                        <input
+                          ref={avatarFileRef}
+                          type="file"
+                          accept="image/*"
+                          style={{ position: 'absolute', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+                          onChange={(e: any) => {
+                            handleAvatarSelected(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
                       )}
 
                       <View style={styles.avatarBtnPair}>
-                        <TouchableOpacity
-                          style={styles.avatarMiniBtn}
-                          disabled={isUploadingAvatar}
-                          onPress={() => avatarCameraRef.current?.click()}
-                        >
-                          <Text style={styles.avatarMiniBtnText}>📷 Chụp</Text>
-                        </TouchableOpacity>
+                        {Platform.OS === 'web' && (
+                          // @ts-ignore - Dùng <label> trực tiếp để Safari iOS và Chrome Android luôn mở thẳng camera
+                          <label
+                            style={{
+                              backgroundColor: 'rgba(16,185,129,0.18)',
+                              border: '1px solid rgba(16,185,129,0.45)',
+                              paddingLeft: 8,
+                              paddingRight: 8,
+                              paddingTop: 4,
+                              paddingBottom: 4,
+                              borderRadius: 6,
+                              color: '#6EE7B7',
+                              fontSize: 10,
+                              fontWeight: 800,
+                              cursor: 'pointer',
+                              position: 'relative',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                            }}
+                          >
+                            📷 Chụp
+                            <input
+                              type="file"
+                              accept="image/*"
+                              capture="user"
+                              disabled={isUploadingAvatar}
+                              style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
+                              onChange={(e: any) => {
+                                handleAvatarSelected(e.target.files);
+                                e.target.value = '';
+                              }}
+                            />
+                          </label>
+                        )}
+
                         <TouchableOpacity
                           style={styles.avatarMiniBtnSky}
                           disabled={isUploadingAvatar}
@@ -377,7 +432,7 @@ export default function PlayerProfileScreen({
                 </Text>
               ) : (
                 matchHistory.map((m) => {
-                  const isWinner = (m.winner_code || '').toUpperCase() === cleanSearch;
+                  const isWinner = normalizeStudentCode(m.winner_code || '') === cleanSearch;
                   const isVarDone = m.live_status === 'VAR_VERIFIED';
                   return (
                     <View key={m.id} style={styles.matchCard}>
@@ -555,15 +610,6 @@ const styles = StyleSheet.create({
   },
   avatarFallbackText: { color: '#10B981', fontSize: 28, fontWeight: '900' },
   avatarBtnPair: { flexDirection: 'row', gap: 5 },
-  avatarMiniBtn: {
-    backgroundColor: 'rgba(16,185,129,0.18)',
-    borderWidth: 1,
-    borderColor: 'rgba(16,185,129,0.45)',
-    paddingHorizontal: 7,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  avatarMiniBtnText: { color: '#6EE7B7', fontSize: 10, fontWeight: '800' },
   avatarMiniBtnSky: {
     backgroundColor: 'rgba(56,189,248,0.18)',
     borderWidth: 1,
