@@ -184,6 +184,11 @@ export default function App() {
                   🪪 {appLang === 'vi' ? 'Hộ Chiếu SPEAK-ID' : 'SPEAK-ID'}
                 </Text>
               </TouchableOpacity>
+              <TouchableOpacity onPress={() => setActiveRoute('HUB')}>
+                <Text style={[styles.quickNavLink, { color: '#FCD34D' }]}>
+                  🏫 {appLang === 'vi' ? 'Cổng Giảng Viên' : 'Instructor Portal'}
+                </Text>
+              </TouchableOpacity>
             </View>
           </View>
         )}
@@ -198,6 +203,7 @@ export default function App() {
               setActiveRoute('DOUBLES');
             }}
             onNavigateHub={() => setActiveRoute('HUB')}
+            onNavigateInstructor={() => setActiveRoute('HUB')}
             onNavigateEvents={() => setActiveRoute('EVENTS')}
             onNavigateCefrTest={() => setActiveRoute('CEFR_TEST')}
             onNavigateProfile={(code) => {
