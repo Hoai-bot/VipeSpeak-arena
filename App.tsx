@@ -54,13 +54,13 @@ type ArenaRoute = 'ECOSYSTEM' | 'HUB' | 'STAGE' | 'CEFR_TEST' | 'PROFILE' | 'LIV
 export default function App() {
   const [activeRoute, setActiveRoute] = useState<ArenaRoute>('ECOSYSTEM');
   const [appLang, setAppLang] = useState<AppLang>('vi');
+  const [hubInitialTab, setHubInitialTab] = useState<'TOURNAMENTS' | 'AUDIO_VAR'>('TOURNAMENTS');
   const [selectedTournament, setSelectedTournament] = useState<TournamentItem | null>(null);
   const [selectedLiveMatch, setSelectedLiveMatch] = useState<LiveMatchItem | null>(null);
   const [profileStudentCode, setProfileStudentCode] = useState<string>('');
   const [doublesInitialMode, setDoublesInitialMode] = useState<PairBattleMode>('RELAY');
   const [isLaunchingArena, setIsLaunchingArena] = useState<boolean>(false);
 
-  // Mở trực tiếp 1 trong 4 thể thức (SOLO / RELAY / ROLEPLAY / DEBATE) với bản ghi Tournament thực trên Supabase
   const handleSelectBattleMode = async (battleMode: ArenaBattleMode) => {
     setIsLaunchingArena(true);
     try {
@@ -129,7 +129,6 @@ export default function App() {
       <View style={styles.root}>
         <StatusBar barStyle="light-content" backgroundColor="#0B1120" />
 
-        {/* Overlay tải nhanh khi khởi tạo phòng thi */}
         {isLaunchingArena && (
           <View style={styles.loadingOverlay}>
             <ActivityIndicator size="large" color="#10B981" />
@@ -141,7 +140,6 @@ export default function App() {
           </View>
         )}
 
-        {/* Thanh điều hướng nhanh quay về Trang Chủ Hệ Sinh Thái */}
         {activeRoute !== 'ECOSYSTEM' && (
           <View style={styles.quickHomeBar}>
             <TouchableOpacity
@@ -154,7 +152,12 @@ export default function App() {
             </TouchableOpacity>
 
             <View style={styles.quickNavGroup}>
-              <TouchableOpacity onPress={() => setActiveRoute('HUB')}>
+              <TouchableOpacity
+                onPress={() => {
+                  setHubInitialTab('TOURNAMENTS');
+                  setActiveRoute('HUB');
+                }}
+              >
                 <Text style={styles.quickNavLink}>
                   ⚔️ {appLang === 'vi' ? 'Sảnh Giải Đấu' : 'Arena Hub'}
                 </Text>
@@ -184,7 +187,12 @@ export default function App() {
                   🪪 {appLang === 'vi' ? 'Hộ Chiếu SPEAK-ID' : 'SPEAK-ID'}
                 </Text>
               </TouchableOpacity>
-              <TouchableOpacity onPress={() => setActiveRoute('HUB')}>
+              <TouchableOpacity
+                onPress={() => {
+                  setHubInitialTab('AUDIO_VAR');
+                  setActiveRoute('HUB');
+                }}
+              >
                 <Text style={[styles.quickNavLink, { color: '#FCD34D' }]}>
                   🏫 {appLang === 'vi' ? 'Cổng Giảng Viên' : 'Instructor Portal'}
                 </Text>
@@ -202,8 +210,14 @@ export default function App() {
               if (pairMode) setDoublesInitialMode(pairMode);
               setActiveRoute('DOUBLES');
             }}
-            onNavigateHub={() => setActiveRoute('HUB')}
-            onNavigateInstructor={() => setActiveRoute('HUB')}
+            onNavigateHub={() => {
+              setHubInitialTab('TOURNAMENTS');
+              setActiveRoute('HUB');
+            }}
+            onNavigateInstructor={() => {
+              setHubInitialTab('AUDIO_VAR');
+              setActiveRoute('HUB');
+            }}
             onNavigateEvents={() => setActiveRoute('EVENTS')}
             onNavigateCefrTest={() => setActiveRoute('CEFR_TEST')}
             onNavigateProfile={(code) => {
@@ -215,6 +229,7 @@ export default function App() {
 
         {activeRoute === 'HUB' && (
           <ArenaHubScreen
+            initialTab={hubInitialTab}
             onNavigateCefrTest={() => setActiveRoute('CEFR_TEST')}
             onNavigateProfile={() => setActiveRoute('PROFILE')}
             onEnterMatchStage={(tourney) => {

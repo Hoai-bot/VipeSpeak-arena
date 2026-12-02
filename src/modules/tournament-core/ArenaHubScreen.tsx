@@ -122,6 +122,7 @@ const ARENA_PACKAGES: PricingPackage[] = [
 ];
 
 interface Props {
+  initialTab?: 'TOURNAMENTS' | 'AUDIO_VAR';
   onNavigateCefrTest: () => void;
   onNavigateProfile: () => void;
   onEnterMatchStage: (tournament: TournamentItem, matchId?: string) => void;
@@ -129,6 +130,7 @@ interface Props {
 }
 
 export default function ArenaHubScreen({
+  initialTab = 'TOURNAMENTS',
   onNavigateCefrTest,
   onNavigateProfile,
   onEnterMatchStage,
@@ -138,12 +140,19 @@ export default function ArenaHubScreen({
   const t = ARENA_TRANSLATIONS[lang];
   const isVi = lang === 'vi';
 
-  const [hubTab, setHubTab] = useState<'TOURNAMENTS' | 'AUDIO_VAR'>('TOURNAMENTS');
+  const [hubTab, setHubTab] = useState<'TOURNAMENTS' | 'AUDIO_VAR'>(initialTab);
   const [tournaments, setTournaments] = useState<TournamentItem[]>([]);
   const [liveMatches, setLiveMatches] = useState<LiveMatchItem[]>([]);
   const [recentMatches, setRecentMatches] = useState<LiveMatchItem[]>([]);
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
+
+  // State xác thực Giảng viên (INSTRUCTOR)
+  const [instructorUser, setInstructorUser] = useState<{ email: string; name: string } | null>(null);
+  const [authEmail, setAuthEmail] = useState<string>('icdalat@gmail.com');
+  const [authPassword, setAuthPassword] = useState<string>('');
+  const [authLoading, setAuthLoading] = useState<boolean>(false);
+  const [authError, setAuthError] = useState<string>('');
 
   // Bộ lọc đa chiều
   const [filterVenue, setFilterVenue] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
@@ -185,6 +194,11 @@ export default function ArenaHubScreen({
   const [varSearchQuery, setVarSearchQuery] = useState<string>('');
 
   useEffect(() => {
+    setHubTab(initialTab);
+  }, [initialTab]);
+
+  useEffect(() => {
+    checkExistingInstructorSession();
     loadArenaData();
 
     if (!supabase) return;
@@ -199,6 +213,78 @@ export default function ArenaHubScreen({
       supabase.removeChannel(channel);
     };
   }, []);
+
+  const checkExistingInstructorSession = async () => {
+    if (!supabase) return;
+    const { data } = await supabase.auth.getUser();
+    const user = data?.user;
+    if (!user) return;
+
+    const { data: prof } = await supabase
+      .from('profiles')
+      .select('role, full_name')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const metaRole = user.user_metadata?.role || user.app_metadata?.role;
+    if (prof?.role === 'INSTRUCTOR' || metaRole === 'INSTRUCTOR') {
+      setInstructorUser({
+        email: user.email || 'icdalat@gmail.com',
+        name: prof?.full_name || 'Giảng viên Quản trị',
+      });
+    }
+  };
+
+  const handleInstructorLogin = async () => {
+    if (!supabase) return;
+    const cleanEmail = authEmail.trim().toLowerCase();
+    if (!cleanEmail || !authPassword) {
+      setAuthError('⚠️ Vui lòng nhập đầy đủ Email Giảng viên và Mật khẩu.');
+      return;
+    }
+
+    setAuthLoading(true);
+    setAuthError('');
+    try {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: cleanEmail,
+        password: authPassword,
+      });
+      if (error || !data.user) {
+        throw new Error(error?.message || 'Sai email hoặc mật khẩu đăng nhập.');
+      }
+
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('role, full_name')
+        .eq('id', data.user.id)
+        .maybeSingle();
+
+      const metaRole = data.user.user_metadata?.role || data.user.app_metadata?.role;
+      if (prof?.role !== 'INSTRUCTOR' && metaRole !== 'INSTRUCTOR') {
+        await supabase.auth.signOut();
+        throw new Error('⛔ Tài khoản này chưa được cấp quyền Giảng viên (INSTRUCTOR).');
+      }
+
+      setInstructorUser({
+        email: data.user.email || cleanEmail,
+        name: prof?.full_name || 'Giảng viên Quản trị',
+      });
+      setAuthPassword('');
+      setHubStatusMsg(`✅ Chào mừng Giảng viên ${prof?.full_name || cleanEmail} đã đăng nhập Cổng Quản Trị!`);
+    } catch (err: any) {
+      setAuthError(err?.message || 'Lỗi xác thực giảng viên.');
+    } finally {
+      setAuthLoading(false);
+    }
+  };
+
+  const handleInstructorLogout = async () => {
+    if (supabase) await supabase.auth.signOut();
+    setInstructorUser(null);
+    setShowCreateModal(false);
+    setHubStatusMsg('🔒 Đã đăng xuất khỏi Cổng Quản Trị Giảng Viên.');
+  };
 
   const fetchMatchesRealtime = async () => {
     if (!supabase) return;
@@ -244,6 +330,7 @@ export default function ArenaHubScreen({
         supabase
           .from('profiles')
           .select('id, full_name, student_id, elo_rating, current_cefr, wins, total_matches, avg_wpm')
+          .neq('role', 'INSTRUCTOR')
           .order('elo_rating', { ascending: false })
           .limit(10),
       ]);
@@ -261,6 +348,11 @@ export default function ArenaHubScreen({
 
   // Khởi tạo giải đấu + Sinh mã thanh toán VietQR tự động về tài khoản công ty
   const handleCreateTournamentWithVietQR = async () => {
+    if (!instructorUser) {
+      setHubTab('AUDIO_VAR');
+      setHubStatusMsg('🔒 Vui lòng đăng nhập tài khoản Giảng viên (INSTRUCTOR) để mở giải đấu.');
+      return;
+    }
     if (!newTitleVi.trim() || !newOrganizer.trim()) {
       setHubStatusMsg(
         isVi
@@ -367,7 +459,7 @@ export default function ArenaHubScreen({
 
   // Giảng viên chốt điểm thẩm định Audio VAR
   const handleConfirmVarScore = async (match: LiveMatchItem) => {
-    if (!supabase) return;
+    if (!supabase || !instructorUser) return;
     const draft = varScoreInputs[match.id];
     const p1Score = draft?.p1 !== undefined && draft.p1 !== '' ? Number(draft.p1) : Number(match.player1_score || 0);
     const p2Score = draft?.p2 !== undefined && draft.p2 !== '' ? Number(draft.p2) : Number(match.player2_score || 0);
@@ -381,7 +473,6 @@ export default function ArenaHubScreen({
     setHubStatusMsg('');
     try {
       const isPair = match.mode === 'RELAY' || match.mode === 'ROLEPLAY';
-      // Không chia đôi với 0 nếu cặp đôi thu gộp 1 lượt
       const newFinal = isPair
         ? p2Score > 0
           ? Math.min(100, Math.round((p1Score + p2Score) / 2 + 5))
@@ -406,7 +497,6 @@ export default function ArenaHubScreen({
 
       if (error) throw error;
 
-      // Đồng bộ điểm mới sang bảng profiles
       await Promise.all([
         syncVarVerifiedProfile(match.player1_code, Math.round(p1Score)),
         p2Score > 0 ? syncVarVerifiedProfile(match.player2_code, Math.round(p2Score)) : Promise.resolve(),
@@ -545,6 +635,20 @@ export default function ArenaHubScreen({
         <View style={styles.navbar}>
           <Text style={styles.brandTitle}>🏟️ {t.brand_title}</Text>
           <View style={styles.navActions}>
+            {instructorUser ? (
+              <TouchableOpacity style={styles.instructorBadgeBtn} onPress={handleInstructorLogout}>
+                <Text style={styles.instructorBadgeText}>
+                  🏫 {instructorUser.email} • Đăng xuất
+                </Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                style={styles.instructorBadgeBtn}
+                onPress={() => setHubTab('AUDIO_VAR')}
+              >
+                <Text style={styles.instructorBadgeText}>🏫 Đăng nhập Giảng viên</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity style={styles.navBtn} onPress={onNavigateCefrTest}>
               <Text style={styles.navBtnText}>{t.nav_cefr_test}</Text>
             </TouchableOpacity>
@@ -577,6 +681,11 @@ export default function ArenaHubScreen({
               <TouchableOpacity
                 style={styles.primaryCtaBtn}
                 onPress={() => {
+                  if (!instructorUser) {
+                    setHubTab('AUDIO_VAR');
+                    setHubStatusMsg('🔒 Vui lòng đăng nhập Cổng Quản Trị Giảng Viên (INSTRUCTOR) để mở giải đấu.');
+                    return;
+                  }
                   setCreatedInvoice(null);
                   setShowCreateModal((v) => !v);
                 }}
@@ -660,7 +769,7 @@ export default function ArenaHubScreen({
           )}
 
           {/* FORM KHỞI TẠO GIẢI ĐẤU & BẢNG CHỌN GÓI VẬN HÀNH */}
-          {showCreateModal && (
+          {showCreateModal && instructorUser && (
             <View style={styles.builderCard}>
               <Text style={styles.builderTitle}>
                 💎 {isVi ? 'CHỌN GÓI VẬN HÀNH & KHỞI TẠO GIẢI ĐẤU' : 'SELECT PACKAGE & LAUNCH ARENA'}
@@ -831,7 +940,7 @@ export default function ArenaHubScreen({
             </View>
           )}
 
-          {/* CHUYỂN TAB: SẢNH GIẢI ĐẤU VS PHÒNG THẨM ĐỊNH AUDIO VAR */}
+          {/* CHUYỂN TAB: SẢNH GIẢI ĐẤU VS CỔNG GIẢNG VIÊN & AUDIO VAR */}
           <View style={styles.hubTabsRow}>
             <TouchableOpacity
               style={[styles.hubTabBtn, hubTab === 'TOURNAMENTS' && styles.hubTabBtnActive]}
@@ -847,7 +956,7 @@ export default function ArenaHubScreen({
               onPress={() => setHubTab('AUDIO_VAR')}
             >
               <Text style={[styles.hubTabText, hubTab === 'AUDIO_VAR' && styles.hubTabTextVarActive]}>
-                🛡️ {isVi ? `Phòng Audio VAR Giảng Viên (${recentMatches.length})` : `Teacher Audio VAR Lab (${recentMatches.length})`}
+                🏫 {isVi ? `Cổng Giảng Viên & Audio VAR (${recentMatches.length})` : `Instructor & Audio VAR (${recentMatches.length})`}
               </Text>
             </TouchableOpacity>
           </View>
@@ -1040,169 +1149,233 @@ export default function ArenaHubScreen({
             </>
           )}
 
-          {/* TAB 2: PHÒNG THẨM ĐỊNH GIẢNG VIÊN ("AUDIO VAR LAB") + XUẤT BẢNG ĐIỂM */}
+          {/* TAB 2: CỔNG QUẢN TRỊ GIẢNG VIÊN & PHÒNG THẨM ĐỊNH AUDIO VAR */}
           {hubTab === 'AUDIO_VAR' && (
-            <View style={styles.varSection}>
-              <View style={styles.varBanner}>
-                <View style={styles.varBannerTop}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.varBannerTitle}>
-                      🛡️ {isVi ? 'PHÒNG THẨM ĐỊNH AUDIO VAR GIẢNG VIÊN' : 'INSTRUCTOR AUDIO VAR VERIFICATION LAB'}
-                    </Text>
-                    <Text style={styles.varBannerDesc}>
-                      {isVi
-                        ? 'Nghe lại bản ghi âm gốc từng lượt thi đấu (SOLO, RELAY, ROLEPLAY, DEBATE), kiểm tra nhận xét AI và bấm chốt điểm chính thức đồng bộ tức thì lên Hộ chiếu SPEAK-ID.'
-                        : 'Replay original recordings across all arena matches, review AI audit notes, and lock verified scores directly onto SPEAK-ID.'}
-                    </Text>
+            !instructorUser ? (
+              <View style={styles.authCard}>
+                <Text style={styles.authIcon}>🏫</Text>
+                <Text style={styles.authTitle}>CỔNG QUẢN TRỊ GIẢNG VIÊN & BAN TỔ CHỨC</Text>
+                <Text style={styles.authSub}>
+                  Khu vực dành riêng cho Giảng viên (INSTRUCTOR) để mở giải đấu, thẩm định Audio VAR và xuất bảng điểm Excel.
+                </Text>
+
+                {authError ? (
+                  <View style={styles.authErrorBox}>
+                    <Text style={styles.authErrorText}>{authError}</Text>
+                  </View>
+                ) : null}
+
+                <Text style={styles.fieldLabel}>Email Giảng viên (*):</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="icdalat@gmail.com"
+                  placeholderTextColor="#64748B"
+                  autoCapitalize="none"
+                  keyboardType="email-address"
+                  value={authEmail}
+                  onChangeText={setAuthEmail}
+                />
+
+                <Text style={styles.fieldLabel}>Mật khẩu (*):</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="••••••••"
+                  placeholderTextColor="#64748B"
+                  secureTextEntry
+                  value={authPassword}
+                  onChangeText={setAuthPassword}
+                  onSubmitEditing={handleInstructorLogin}
+                />
+
+                <TouchableOpacity
+                  style={styles.primaryCtaBtn}
+                  disabled={authLoading}
+                  onPress={handleInstructorLogin}
+                >
+                  {authLoading ? (
+                    <ActivityIndicator color="#020617" />
+                  ) : (
+                    <Text style={styles.primaryCtaText}>🔓 ĐĂNG NHẬP VÀO CỔNG QUẢN LÝ</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            ) : (
+              <View style={styles.varSection}>
+                <View style={styles.varBanner}>
+                  <View style={styles.varBannerTop}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.varBannerTitle}>
+                        🛡️ {isVi ? 'PHÒNG THẨM ĐỊNH AUDIO VAR GIẢNG VIÊN' : 'INSTRUCTOR AUDIO VAR VERIFICATION LAB'}
+                      </Text>
+                      <Text style={styles.varBannerDesc}>
+                        {isVi
+                          ? 'Nghe lại bản ghi âm gốc từng lượt thi đấu (SOLO, RELAY, ROLEPLAY, DEBATE), kiểm tra nhận xét AI và bấm chốt điểm chính thức đồng bộ tức thì lên Hộ chiếu SPEAK-ID.'
+                          : 'Replay original recordings across all arena matches, review AI audit notes, and lock verified scores directly onto SPEAK-ID.'}
+                      </Text>
+                    </View>
+
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                      <TouchableOpacity
+                        style={styles.openBuilderMiniBtn}
+                        onPress={() => {
+                          setCreatedInvoice(null);
+                          setShowCreateModal((v) => !v);
+                        }}
+                      >
+                        <Text style={styles.openBuilderMiniText}>
+                          {showCreateModal ? '✕ Đóng form mở giải' : '➕ Mở giải đấu mới'}
+                        </Text>
+                      </TouchableOpacity>
+
+                      <TouchableOpacity style={styles.exportCsvBtn} onPress={handleExportMatchesCsv}>
+                        <Text style={styles.exportCsvBtnText}>
+                          📥 {isVi ? 'XUẤT BẢNG ĐIỂM EXCEL / CSV' : 'EXPORT EXCEL / CSV'}
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
 
-                  <TouchableOpacity style={styles.exportCsvBtn} onPress={handleExportMatchesCsv}>
-                    <Text style={styles.exportCsvBtnText}>
-                      📥 {isVi ? 'XUẤT BẢNG ĐIỂM EXCEL / CSV' : 'EXPORT EXCEL / CSV'}
-                    </Text>
-                  </TouchableOpacity>
+                  <TextInput
+                    style={[styles.input, { marginTop: 12 }]}
+                    placeholder={
+                      isVi
+                        ? '🔍 Tìm nhanh theo Họ tên, MSSV, Mã phòng hoặc Thể thức (SOLO / RELAY / ROLEPLAY)...'
+                        : '🔍 Filter by Student Name, ID, Room Code, or Mode...'
+                    }
+                    placeholderTextColor="#64748B"
+                    value={varSearchQuery}
+                    onChangeText={setVarSearchQuery}
+                  />
                 </View>
 
-                <TextInput
-                  style={[styles.input, { marginTop: 12 }]}
-                  placeholder={
-                    isVi
-                      ? '🔍 Tìm nhanh theo Họ tên, MSSV, Mã phòng hoặc Thể thức (SOLO / RELAY / ROLEPLAY)...'
-                      : '🔍 Filter by Student Name, ID, Room Code, or Mode...'
-                  }
-                  placeholderTextColor="#64748B"
-                  value={varSearchQuery}
-                  onChangeText={setVarSearchQuery}
-                />
-              </View>
+                {filteredVarMatches.length === 0 ? (
+                  <Text style={styles.emptyVarText}>
+                    {isVi ? 'Không tìm thấy trận đấu nào phù hợp.' : 'No matching recorded matches found.'}
+                  </Text>
+                ) : (
+                  filteredVarMatches.map((m) => {
+                    const draft = varScoreInputs[m.id] || {
+                      p1: String(m.player1_score ?? 0),
+                      p2: String(m.player2_score ?? 0),
+                    };
+                    const isVerified = m.live_status === 'VAR_VERIFIED';
 
-              {filteredVarMatches.length === 0 ? (
-                <Text style={styles.emptyVarText}>
-                  {isVi ? 'Không tìm thấy trận đấu nào phù hợp.' : 'No matching recorded matches found.'}
-                </Text>
-              ) : (
-                filteredVarMatches.map((m) => {
-                  const draft = varScoreInputs[m.id] || {
-                    p1: String(m.player1_score ?? 0),
-                    p2: String(m.player2_score ?? 0),
-                  };
-                  const isVerified = m.live_status === 'VAR_VERIFIED';
-
-                  return (
-                    <View key={m.id} style={styles.varCard}>
-                      <View style={styles.varTopRow}>
-                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
-                          <Text style={styles.modeBadge}>{m.mode}</Text>
-                          <Text style={styles.cefrPill}>CEFR {m.cefr_level}</Text>
-                          {m.room_code && <Text style={styles.roomChip}>🔑 {m.room_code}</Text>}
-                          {typeof m.final_score === 'number' && (
-                            <Text style={styles.finalPill}>Tổng: {m.final_score}đ</Text>
-                          )}
-                        </View>
-                        <Text style={[styles.varStatusBadge, isVerified && styles.varStatusVerified]}>
-                          {isVerified
-                            ? isVi
-                              ? '✅ ĐÃ CHỐT VAR'
-                              : '✅ VAR VERIFIED'
-                            : isVi
-                            ? '🤖 AI CHẤM TỰ ĐỘNG'
-                            : '🤖 AI GRADED'}
-                        </Text>
-                      </View>
-
-                      <Text style={styles.varMatchTitle}>
-                        {m.player1_name} ({m.player1_code || 'P1'})
-                        {m.player2_name ? `  🆚  ${m.player2_name} (${m.player2_code || 'P2'})` : ''}
-                      </Text>
-
-                      <View style={styles.varAudioGrid}>
-                        <View style={styles.varPlayerBox}>
-                          <Text style={styles.varPlayerLabel}>
-                            🎙️ P1: {m.player1_name} • AI: {m.player1_score}đ
-                          </Text>
-                          {m.player1_audio_url && Platform.OS === 'web' ? (
-                            // @ts-ignore
-                            <audio src={m.player1_audio_url} controls style={{ width: '100%', height: 32, marginTop: 6 }} />
-                          ) : (
-                            <Text style={styles.noAudioNote}>
-                              {isVi ? 'Không có file ghi âm P1' : 'No P1 audio file'}
-                            </Text>
-                          )}
-                          <View style={styles.varInputRow}>
-                            <Text style={styles.varInputLabel}>
-                              {isVi ? 'Chốt điểm P1:' : 'VAR P1 Score:'}
-                            </Text>
-                            <TextInput
-                              style={styles.varScoreInput}
-                              keyboardType="numeric"
-                              value={draft.p1}
-                              onChangeText={(val) =>
-                                setVarScoreInputs((prev) => ({
-                                  ...prev,
-                                  [m.id]: { ...draft, p1: val },
-                                }))
-                              }
-                            />
+                    return (
+                      <View key={m.id} style={styles.varCard}>
+                        <View style={styles.varTopRow}>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, alignItems: 'center' }}>
+                            <Text style={styles.modeBadge}>{m.mode}</Text>
+                            <Text style={styles.cefrPill}>CEFR {m.cefr_level}</Text>
+                            {m.room_code && <Text style={styles.roomChip}>🔑 {m.room_code}</Text>}
+                            {typeof m.final_score === 'number' && (
+                              <Text style={styles.finalPill}>Tổng: {m.final_score}đ</Text>
+                            )}
                           </View>
+                          <Text style={[styles.varStatusBadge, isVerified && styles.varStatusVerified]}>
+                            {isVerified
+                              ? isVi
+                                ? '✅ ĐÃ CHỐT VAR'
+                                : '✅ VAR VERIFIED'
+                              : isVi
+                              ? '🤖 AI CHẤM TỰ ĐỘNG'
+                              : '🤖 AI GRADED'}
+                          </Text>
                         </View>
 
-                        {m.player2_name && (
+                        <Text style={styles.varMatchTitle}>
+                          {m.player1_name} ({m.player1_code || 'P1'})
+                          {m.player2_name ? `  🆚  ${m.player2_name} (${m.player2_code || 'P2'})` : ''}
+                        </Text>
+
+                        <View style={styles.varAudioGrid}>
                           <View style={styles.varPlayerBox}>
                             <Text style={styles.varPlayerLabel}>
-                              🎙️ P2: {m.player2_name} • AI: {m.player2_score}đ
+                              🎙️ P1: {m.player1_name} • AI: {m.player1_score}đ
                             </Text>
-                            {m.player2_audio_url && Platform.OS === 'web' ? (
+                            {m.player1_audio_url && Platform.OS === 'web' ? (
                               // @ts-ignore
-                              <audio src={m.player2_audio_url} controls style={{ width: '100%', height: 32, marginTop: 6 }} />
+                              <audio src={m.player1_audio_url} controls style={{ width: '100%', height: 32, marginTop: 6 }} />
                             ) : (
                               <Text style={styles.noAudioNote}>
-                                {isVi ? 'Không có file ghi âm P2' : 'No P2 audio file'}
+                                {isVi ? 'Không có file ghi âm P1' : 'No P1 audio file'}
                               </Text>
                             )}
                             <View style={styles.varInputRow}>
                               <Text style={styles.varInputLabel}>
-                                {isVi ? 'Chốt điểm P2:' : 'VAR P2 Score:'}
+                                {isVi ? 'Chốt điểm P1:' : 'VAR P1 Score:'}
                               </Text>
                               <TextInput
                                 style={styles.varScoreInput}
                                 keyboardType="numeric"
-                                value={draft.p2}
+                                value={draft.p1}
                                 onChangeText={(val) =>
                                   setVarScoreInputs((prev) => ({
                                     ...prev,
-                                    [m.id]: { ...draft, p2: val },
+                                    [m.id]: { ...draft, p1: val },
                                   }))
                                 }
                               />
                             </View>
                           </View>
-                        )}
-                      </View>
 
-                      {m.ai_feedback?.vi ? (
-                        <Text style={styles.varFeedbackNote} numberOfLines={3}>
-                          💬 {m.ai_feedback.vi}
-                        </Text>
-                      ) : null}
+                          {m.player2_name && (
+                            <View style={styles.varPlayerBox}>
+                              <Text style={styles.varPlayerLabel}>
+                                🎙️ P2: {m.player2_name} • AI: {m.player2_score}đ
+                              </Text>
+                              {m.player2_audio_url && Platform.OS === 'web' ? (
+                                // @ts-ignore
+                                <audio src={m.player2_audio_url} controls style={{ width: '100%', height: 32, marginTop: 6 }} />
+                              ) : (
+                                <Text style={styles.noAudioNote}>
+                                  {isVi ? 'Không có file ghi âm P2' : 'No P2 audio file'}
+                                </Text>
+                              )}
+                              <View style={styles.varInputRow}>
+                                <Text style={styles.varInputLabel}>
+                                  {isVi ? 'Chốt điểm P2:' : 'VAR P2 Score:'}
+                                </Text>
+                                <TextInput
+                                  style={styles.varScoreInput}
+                                  keyboardType="numeric"
+                                  value={draft.p2}
+                                  onChangeText={(val) =>
+                                    setVarScoreInputs((prev) => ({
+                                      ...prev,
+                                      [m.id]: { ...draft, p2: val },
+                                    }))
+                                  }
+                                />
+                              </View>
+                            </View>
+                          )}
+                        </View>
 
-                      <TouchableOpacity
-                        style={styles.confirmVarBtn}
-                        disabled={savingVarId === m.id}
-                        onPress={() => handleConfirmVarScore(m)}
-                      >
-                        {savingVarId === m.id ? (
-                          <ActivityIndicator color="#020617" size="small" />
-                        ) : (
-                          <Text style={styles.confirmVarBtnText}>
-                            ⚖️ {isVi ? 'CHỐT PHÁN QUYẾT AUDIO VAR & CẬP NHẬT ĐIỂM' : 'LOCK AUDIO VAR VERDICT'}
+                        {m.ai_feedback?.vi ? (
+                          <Text style={styles.varFeedbackNote} numberOfLines={3}>
+                            💬 {m.ai_feedback.vi}
                           </Text>
-                        )}
-                      </TouchableOpacity>
-                    </View>
-                  );
-                })
-              )}
-            </View>
+                        ) : null}
+
+                        <TouchableOpacity
+                          style={styles.confirmVarBtn}
+                          disabled={savingVarId === m.id}
+                          onPress={() => handleConfirmVarScore(m)}
+                        >
+                          {savingVarId === m.id ? (
+                            <ActivityIndicator color="#020617" size="small" />
+                          ) : (
+                            <Text style={styles.confirmVarBtnText}>
+                              ⚖️ {isVi ? 'CHỐT PHÁN QUYẾT AUDIO VAR & CẬP NHẬT ĐIỂM' : 'LOCK AUDIO VAR VERDICT'}
+                            </Text>
+                          )}
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })
+                )}
+              </View>
+            )
           )}
         </ScrollView>
       </View>
@@ -1223,6 +1396,15 @@ const styles = StyleSheet.create({
   },
   brandTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
   navActions: { flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' },
+  instructorBadgeBtn: {
+    backgroundColor: 'rgba(245,158,11,0.16)',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.5)',
+  },
+  instructorBadgeText: { color: '#FCD34D', fontSize: 11.5, fontWeight: '800' },
   navBtn: {
     backgroundColor: '#111827',
     paddingHorizontal: 12,
@@ -1251,6 +1433,30 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   statusToastText: { color: '#6EE7B7', fontSize: 12, fontWeight: '700', textAlign: 'center' },
+
+  authCard: {
+    maxWidth: 480,
+    width: '100%',
+    alignSelf: 'center',
+    backgroundColor: '#111827',
+    borderRadius: 18,
+    borderWidth: 1.5,
+    borderColor: 'rgba(245,158,11,0.45)',
+    padding: 24,
+    gap: 12,
+    marginVertical: 10,
+  },
+  authIcon: { fontSize: 34, textAlign: 'center' },
+  authTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '900', textAlign: 'center' },
+  authSub: { color: '#94A3B8', fontSize: 12.5, textAlign: 'center', lineHeight: 19 },
+  authErrorBox: {
+    backgroundColor: 'rgba(244,63,94,0.15)',
+    borderWidth: 1,
+    borderColor: 'rgba(244,63,94,0.45)',
+    borderRadius: 10,
+    padding: 10,
+  },
+  authErrorText: { color: '#FECDD3', fontSize: 12, fontWeight: '700', textAlign: 'center' },
 
   heroCard: {
     backgroundColor: '#111827',
@@ -1531,6 +1737,15 @@ const styles = StyleSheet.create({
   },
   varBannerTitle: { color: '#7DD3FC', fontSize: 15, fontWeight: '900' },
   varBannerDesc: { color: '#CBD5E1', fontSize: 12.5, lineHeight: 19, marginTop: 4 },
+  openBuilderMiniBtn: {
+    backgroundColor: 'rgba(245,158,11,0.18)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.5)',
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 10,
+  },
+  openBuilderMiniText: { color: '#FCD34D', fontSize: 12, fontWeight: '800' },
   exportCsvBtn: {
     backgroundColor: '#10B981',
     paddingHorizontal: 14,
