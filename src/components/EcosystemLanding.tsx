@@ -37,6 +37,7 @@ export interface EcosystemLandingProps {
   onSelectBattleMode: (mode: ArenaBattleMode) => void;
   onNavigateDoubles?: (mode?: PairBattleMode) => void;
   onNavigateHub: () => void;
+  onNavigateInstructor?: () => void;
   onNavigateEvents?: () => void;
   onNavigateCefrTest: () => void;
   onNavigateProfile: (studentCode?: string) => void;
@@ -91,6 +92,7 @@ export default function EcosystemLanding({
   onSelectBattleMode,
   onNavigateDoubles,
   onNavigateHub,
+  onNavigateInstructor,
   onNavigateEvents,
   onNavigateCefrTest,
   onNavigateProfile,
@@ -268,7 +270,6 @@ export default function EcosystemLanding({
         });
       }
 
-      // Nếu chưa có lượt đấu nào nhưng đã có hồ sơ trong bảng profiles
       if (mergedResults.length === 0 && profRes.data) {
         const prof = profRes.data;
         mergedResults.push({
@@ -406,6 +407,15 @@ export default function EcosystemLanding({
             <TouchableOpacity style={[styles.navBtn, styles.navBtnVar]} onPress={onNavigateHub}>
               <Text style={styles.navBtnVarText}>
                 🛡️ {isVi ? 'Giải Đấu & Live VAR' : 'Tournaments & VAR'}
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.navBtn, styles.navBtnInstructor]}
+              onPress={onNavigateInstructor ? onNavigateInstructor : onNavigateHub}
+            >
+              <Text style={styles.navBtnInstructorText}>
+                🏫 {isVi ? 'Cổng Giảng Viên' : 'Instructor Portal'}
               </Text>
             </TouchableOpacity>
 
@@ -644,7 +654,6 @@ export default function EcosystemLanding({
                 </View>
               </View>
 
-              {/* Thanh Huy Hiệu Kỹ Năng Mở Khóa Tự Động */}
               <View style={styles.skillBadgesBar}>
                 <View style={[styles.badgeChip, hasIpaMaster && styles.badgeChipUnlocked]}>
                   <Text style={styles.badgeChipText}>
@@ -881,6 +890,12 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(56,189,248,0.35)',
   },
   navBtnVarText: { color: '#7DD3FC', fontSize: 12, fontWeight: '700' },
+  navBtnInstructor: {
+    backgroundColor: 'rgba(245,158,11,0.16)',
+    borderWidth: 1,
+    borderColor: 'rgba(245,158,11,0.5)',
+  },
+  navBtnInstructorText: { color: '#FCD34D', fontSize: 12, fontWeight: '800' },
   langBtn: {
     paddingHorizontal: 10,
     paddingVertical: 8,
@@ -1076,7 +1091,6 @@ const styles = StyleSheet.create({
   metricLabel: { color: '#94A3B8', fontSize: 10, fontWeight: '700' },
   metricValue: { color: '#FFFFFF', fontSize: 22, fontWeight: '900', marginTop: 4 },
   metricSub: { color: '#94A3B8', fontSize: 11, marginTop: 4 },
-
   skillBadgesBar: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1096,7 +1110,6 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(16,185,129,0.45)',
   },
   badgeChipText: { color: '#E2E8F0', fontSize: 11, fontWeight: '700' },
-
   historyHeading: { color: '#CBD5E1', fontSize: 12, fontWeight: '800', marginTop: 20, marginBottom: 10 },
   historyList: { gap: 10 },
   historyRow: {
@@ -1165,4 +1178,3 @@ const styles = StyleSheet.create({
   pillarTitle: { color: '#FFFFFF', fontSize: 15, fontWeight: '800', marginTop: 10 },
   pillarDesc: { color: '#94A3B8', fontSize: 12, lineHeight: 18, marginTop: 6 },
 });
-
