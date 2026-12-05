@@ -98,22 +98,22 @@ const AGE_COHORT_CONFIG: Record<
   },
   UNIVERSITY_ADULT: {
     id: 'UNIVERSITY_ADULT',
-    badge: '🎓 ĐẠI HỌC & NGƯỜI ĐI LÀM (18+)',
+    badge: '🎓 ĐẠI HỌC / CAO ĐẲNG & NGƯỜI ĐI LÀM (18+)',
     label: 'Sinh viên / Người đi làm',
-    cefrRange: 'A2 – C2',
-    desc: 'Chuẩn khảo thí học thuật & nghề nghiệp: âm vị IPA, tình huống công việc và tư duy phản biện đa chiều.',
+    cefrRange: 'A1 – C2 (Thích ứng tự động)',
+    desc: 'Tự động điều chỉnh độ khó theo thực lực: hỗ trợ câu hỏi cơ bản (A1–A2) cho sinh viên không chuyên và mở trần C1–C2 cho sinh viên khá giỏi.',
     previewParts: [
       {
-        title: 'PART 1: WARM-UP & IPA PHONETICS (A2–B1)',
+        title: 'PART 1: WARM-UP & IPA PHONETICS (A1–B1)',
         subtitle: 'Kiểm tra ngữ âm chuẩn IPA, nối âm & độ rõ âm cuối',
       },
       {
-        title: 'PART 2: SITUATIONAL CUE CARD (B1–B2)',
-        subtitle: 'Xử lý tình huống thực tế & diễn đạt mạch lạc',
+        title: 'PART 2: SITUATIONAL / EVERYDAY SPEAKING (A1–B2)',
+        subtitle: 'Tự động điều chỉnh chủ đề từ giao tiếp đời sống (A1–A2) đến tình huống nghề nghiệp (B1–B2)',
       },
       {
-        title: 'PART 3: CRITICAL REASONING & FLUENCY (B2–C2)',
-        subtitle: 'Tư duy phản biện xã hội, công nghệ & lập luận nâng cao',
+        title: 'PART 3: OPINION & CRITICAL REASONING (A2–C2)',
+        subtitle: 'Nêu quan điểm & lập luận phù hợp đúng dải năng lực thực tế của thí sinh',
       },
     ],
   },
@@ -241,6 +241,39 @@ const DYNAMIC_FALLBACK_POOLS: Record<
   },
 };
 
+// Kho câu hỏi cơ bản A1–A2 tự động kích hoạt khi sinh viên CĐ/ĐH (18+) làm Part 1 < 50 điểm
+const ADULT_FOUNDATION_PART2_POOL = [
+  {
+    promptEn: 'Talk about your daily routine or what you usually do on weekends.',
+    guideVi:
+      'Nói đơn giản trong 20–30 giây: kể 2–3 hoạt động quen thuộc của bạn vào cuối tuần (ngủ dậy, đi cà phê, gặp bạn bè...).',
+  },
+  {
+    promptEn: 'Describe your hometown or the city where you are studying right now.',
+    guideVi: 'Nói đơn giản trong 20–30 giây: tên thành phố, thời tiết, đồ ăn hoặc điều bạn thích nhất ở đó.',
+  },
+  {
+    promptEn: 'Talk about your favorite hobby or sport and how often you do it.',
+    guideVi: 'Nói đơn giản trong 20–30 giây: tên sở thích, bạn thường làm cùng ai và vì sao bạn thích nó.',
+  },
+];
+
+// Kho câu hỏi nêu ý kiến đơn giản A2–B1 tự động kích hoạt khi sinh viên CĐ/ĐH (18+) có điểm TB Part 1+2 < 55 điểm
+const ADULT_FOUNDATION_PART3_POOL = [
+  {
+    promptEn: 'Do you prefer studying at home or in a library/coffee shop? Why?',
+    guideVi: 'Nêu lựa chọn của bạn và giải thích 1–2 lý do ngắn gọn bằng câu đơn giản (20–35 giây).',
+  },
+  {
+    promptEn: 'Is learning English important for your future job? Share your simple thoughts.',
+    guideVi: 'Trả lời ngắn gọn (20–35 giây): tiếng Anh giúp ích gì cho công việc sau khi ra trường của bạn.',
+  },
+  {
+    promptEn: 'Do you prefer traveling alone or traveling with friends and family? Why?',
+    guideVi: 'Nêu sở thích của bạn và 1–2 lý do đơn giản (20–35 giây).',
+  },
+];
+
 function buildFallbackExamParts(cohort: AgeCohort): AssessmentPart[] {
   const pool = DYNAMIC_FALLBACK_POOLS[cohort];
   const p1 = pool.part1[Math.floor(Math.random() * pool.part1.length)];
@@ -314,7 +347,7 @@ function buildFallbackExamParts(cohort: AgeCohort): AssessmentPart[] {
   return [
     {
       partNumber: 1,
-      title: 'PART 1: WARM-UP & IPA PHONETICS (A2–B1)',
+      title: 'PART 1: WARM-UP & IPA PHONETICS (A1–B1)',
       subtitle: 'Kiểm tra ngữ âm cơ bản & độ rõ âm vị IPA',
       stationType: 'STATION_1',
       targetLevel: 'A2',
@@ -642,11 +675,30 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         setPartResults(updatedList);
 
         if (partIdx < examParts.length - 1) {
-          // Adaptive Ceiling & Upscaling ở bước chuyển sang Part 3
+          // 1. Vừa xong Part 1 (partIdx === 0): Nếu sinh viên CĐ/ĐH (18+) đạt < 50đ -> Hạ Part 2 xuống mức A1–A2 thân thiện
+          if (partIdx === 0 && ageCohort === 'UNIVERSITY_ADULT' && newRecord.score < 50) {
+            const chosenBasicP2 =
+              ADULT_FOUNDATION_PART2_POOL[Math.floor(Math.random() * ADULT_FOUNDATION_PART2_POOL.length)];
+            setExamParts((prev) =>
+              prev.map((item, idx) =>
+                idx === 1
+                  ? {
+                      ...item,
+                      title: 'PART 2: EVERYDAY CONVERSATION (A1–A2)',
+                      targetLevel: 'A2',
+                      promptEn: chosenBasicP2.promptEn,
+                      guideVi: chosenBasicP2.guideVi,
+                    }
+                  : item
+              )
+            );
+          }
+
+          // 2. Vừa xong Part 2 (partIdx === 1): Điều chỉnh Part 3 theo điểm trung bình Part 1 + Part 2
           if (partIdx === 1) {
             const p12Avg = (updatedList[0].score + newRecord.score) / 2;
 
-            // 1. Học sinh Cấp 2 điểm thấp (< 45đ) -> hạ nhẹ câu hỏi Part 3 cho vừa sức
+            // Học sinh Cấp 2 điểm thấp (< 45đ) -> hạ nhẹ câu hỏi Part 3 cho vừa sức
             if (ageCohort === 'MIDDLE_SCHOOL' && p12Avg < 45) {
               setExamParts((prev) =>
                 prev.map((item, idx) =>
@@ -664,7 +716,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
               );
             }
 
-            // 2. Học sinh THPT xuất sắc (>= 80đ ở Part 1+2) -> mở câu hỏi lập luận học thuật chuẩn C1
+            // Học sinh THPT xuất sắc (>= 80đ ở Part 1+2) -> mở câu hỏi lập luận học thuật chuẩn C1
             if (ageCohort === 'HIGH_SCHOOL' && p12Avg >= 80) {
               setExamParts((prev) =>
                 prev.map((item, idx) =>
@@ -677,6 +729,25 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
                           'How is Artificial Intelligence reshaping the way high school students learn, and which human skills remain irreplaceable?',
                         guideVi:
                           'Lập luận phản biện đa chiều chuẩn C1 (40–60 giây), sử dụng từ nối học thuật (moreover, nevertheless, consequently...).',
+                      }
+                    : item
+                )
+              );
+            }
+
+            // Sinh viên CĐ/ĐH không chuyên / mất gốc (< 55đ ở Part 1+2) -> Hạ Part 3 xuống mức A2–B1 gần gũi
+            if (ageCohort === 'UNIVERSITY_ADULT' && p12Avg < 55) {
+              const chosenBasicP3 =
+                ADULT_FOUNDATION_PART3_POOL[Math.floor(Math.random() * ADULT_FOUNDATION_PART3_POOL.length)];
+              setExamParts((prev) =>
+                prev.map((item, idx) =>
+                  idx === 2
+                    ? {
+                        ...item,
+                        title: 'PART 3: PERSONAL OPINION & PREFERENCE (A2–B1)',
+                        targetLevel: 'B1',
+                        promptEn: chosenBasicP3.promptEn,
+                        guideVi: chosenBasicP3.guideVi,
                       }
                     : item
                 )
@@ -712,7 +783,6 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     if (!supabase || results.length === 0) return;
 
     const rawAvg = Math.round(results.reduce((sum, r) => sum + r.score, 0) / results.length);
-    // Mở trần điểm THPT lên 96đ để thí sinh 15–18 tuổi xuất sắc đạt trọn vẹn C1 / chạm ngưỡng C2
     const cohortCap = ageCohort === 'MIDDLE_SCHOOL' ? 82 : ageCohort === 'HIGH_SCHOOL' ? 96 : 100;
     const avgScore = Math.min(cohortCap, rawAvg);
 
