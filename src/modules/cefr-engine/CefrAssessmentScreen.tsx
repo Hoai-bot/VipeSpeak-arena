@@ -17,6 +17,8 @@ interface Props {
   onCompletedNavigateProfile?: (studentCode: string) => void;
 }
 
+export type AgeCohort = 'MIDDLE_SCHOOL' | 'HIGH_SCHOOL' | 'UNIVERSITY_ADULT';
+
 interface AssessmentPart {
   partNumber: 1 | 2 | 3;
   title: string;
@@ -41,38 +43,298 @@ interface PhonemeAuditData {
   phonemeErrors?: PhonemeErrorItem[];
 }
 
-const CEFR_EXAM_PARTS: AssessmentPart[] = [
+const AGE_COHORT_CONFIG: Record<
+  AgeCohort,
   {
-    partNumber: 1,
-    title: 'PART 1: WARM-UP & PHONETICS',
-    subtitle: 'Kiểm tra ngữ âm cơ bản & độ rõ âm tiết',
-    stationType: 'STATION_1',
-    targetLevel: 'A2',
-    promptEn:
-      'Please read aloud clearly: "Technology connects students across the world and creates better career opportunities."',
-    guideVi: 'Đọc to, tròn vành rõ chữ câu tiếng Anh phía trên với ngữ điệu tự nhiên.',
+    id: AgeCohort;
+    badge: string;
+    label: string;
+    cefrRange: string;
+    desc: string;
+    previewParts: { title: string; subtitle: string }[];
+  }
+> = {
+  MIDDLE_SCHOOL: {
+    id: 'MIDDLE_SCHOOL',
+    badge: '🎒 THCS (11–15 tuổi)',
+    label: 'Học sinh Cấp 2',
+    cefrRange: 'Pre-A1 – B1',
+    desc: 'Chủ đề quen thuộc (gia đình, trường học, sở thích, bạn bè), không đòi hỏi kiến thức xã hội vĩ mô.',
+    previewParts: [
+      {
+        title: 'PART 1: KHỞI ĐỘNG & PHÁT ÂM CƠ BẢN (A1)',
+        subtitle: 'Đọc câu ngắn 10–14 từ quen thuộc kiểm tra độ rõ âm tiết & âm cuối',
+      },
+      {
+        title: 'PART 2: KỂ CHUYỆN & TÌNH HUỐNG QUEN THUỘC (A1–A2)',
+        subtitle: 'Miêu tả sở thích, môn học, thú cưng hoặc hoạt động cuối tuần',
+      },
+      {
+        title: 'PART 3: CHIA SẺ GÓC NHÌN CỦA EM (A2+–B1)',
+        subtitle: 'Nêu ý kiến đơn giản gắn với đời sống học đường (học nhóm, thể thao, đọc sách...)',
+      },
+    ],
   },
+  HIGH_SCHOOL: {
+    id: 'HIGH_SCHOOL',
+    badge: '🏫 THPT (15–18 tuổi)',
+    label: 'Học sinh Cấp 3',
+    cefrRange: 'A1 – B2',
+    desc: 'Chủ đề đời sống học đường, kỹ năng quản lý thời gian, hoạt động ngoại khóa và công nghệ gần gũi.',
+    previewParts: [
+      {
+        title: 'PART 1: WARM-UP & PHONETICS (A1–A2)',
+        subtitle: 'Đọc câu 14–18 từ kiểm tra âm vị IPA và ngữ điệu tự nhiên',
+      },
+      {
+        title: 'PART 2: SITUATIONAL CUE CARD (A2–B1)',
+        subtitle: 'Xử lý tình huống học tập, chọn CLB ngoại khóa hoặc thói quen hằng ngày',
+      },
+      {
+        title: 'PART 3: YOUTH PERSPECTIVE & REASONING (B1+–B2)',
+        subtitle: 'Trình bày quan điểm và lý do về các vấn đề gần gũi với tuổi teen',
+      },
+    ],
+  },
+  UNIVERSITY_ADULT: {
+    id: 'UNIVERSITY_ADULT',
+    badge: '🎓 ĐẠI HỌC & NGƯỜI ĐI LÀM (18+)',
+    label: 'Sinh viên / Người đi làm',
+    cefrRange: 'A2 – C2',
+    desc: 'Chuẩn khảo thí học thuật & nghề nghiệp: âm vị IPA, tình huống công việc và tư duy phản biện đa chiều.',
+    previewParts: [
+      {
+        title: 'PART 1: WARM-UP & IPA PHONETICS (A2–B1)',
+        subtitle: 'Kiểm tra ngữ âm chuẩn IPA, nối âm & độ rõ âm cuối',
+      },
+      {
+        title: 'PART 2: SITUATIONAL CUE CARD (B1–B2)',
+        subtitle: 'Xử lý tình huống thực tế & diễn đạt mạch lạc',
+      },
+      {
+        title: 'PART 3: CRITICAL REASONING & FLUENCY (B2–C2)',
+        subtitle: 'Tư duy phản biện xã hội, công nghệ & lập luận nâng cao',
+      },
+    ],
+  },
+};
+
+// Ngân hàng biến thể dự phòng theo từng lứa tuổi (dùng khi mất mạng hoặc API sinh đề quá 7 giây)
+const DYNAMIC_FALLBACK_POOLS: Record<
+  AgeCohort,
   {
-    partNumber: 2,
-    title: 'PART 2: SITUATIONAL CUE CARD',
-    subtitle: 'Xử lý tình huống & Diễn đạt mạch lạc (B1–B2)',
-    stationType: 'STATION_2',
-    targetLevel: 'B2',
-    promptEn:
-      'Describe a useful digital tool or website you frequently use for studying or working, and explain why it is effective.',
-    guideVi: 'Trình bày câu trả lời từ 25–45 giây, nêu rõ tên công cụ, lợi ích và ví dụ thực tế.',
+    part1: { sentence: string }[];
+    part2: { promptEn: string; guideVi: string }[];
+    part3: { promptEn: string; guideVi: string }[];
+  }
+> = {
+  MIDDLE_SCHOOL: {
+    part1: [
+      { sentence: 'My friends and I usually play football after school on sunny afternoons.' },
+      { sentence: 'Reading English storybooks helps me learn many new words every week.' },
+      { sentence: 'My family always has dinner together and talks about our school day.' },
+      { sentence: 'I love visiting the zoo on weekends to see elephants and colorful birds.' },
+    ],
+    part2: [
+      {
+        promptEn: 'Talk about your favorite subject at school and explain why you like it.',
+        guideVi: 'Nói trong 20–35 giây: tên môn học yêu thích, thầy/cô dạy môn đó và điều làm em thấy vui khi học.',
+      },
+      {
+        promptEn: 'Describe what you usually do on Sundays with your family or friends.',
+        guideVi: 'Nói trong 20–35 giây: kể 2–3 hoạt động vào sáng/chiều Chủ nhật và cảm xúc của em.',
+      },
+      {
+        promptEn: 'Talk about your favorite food or drink and when you usually have it.',
+        guideVi: 'Nói trong 20–35 giây: tên món ăn/thức uống, hương vị của nó và người nấu hoặc mua cho em.',
+      },
+    ],
+    part3: [
+      {
+        promptEn: 'Do you think studying in a group with friends is better than studying alone? Why?',
+        guideVi: 'Nêu lựa chọn của em (học nhóm hay học một mình) và đưa ra 1–2 lý do đơn giản.',
+      },
+      {
+        promptEn: 'Should students have more sports and music classes at school? Share your opinion.',
+        guideVi: 'Nói rõ em đồng ý hay không và giải thích vì sao môn thể thao/âm nhạc giúp ích cho học sinh.',
+      },
+      {
+        promptEn: 'Is it better to spend free time reading books or playing outdoor games? Why?',
+        guideVi: 'So sánh nhẹ nhàng hai hoạt động và cho biết em thích hoạt động nào hơn.',
+      },
+    ],
   },
-  {
-    partNumber: 3,
-    title: 'PART 3: CRITICAL REASONING & FLUENCY',
-    subtitle: 'Tư duy phản biện & Lập luận nâng cao (C1–C2)',
-    stationType: 'STATION_4',
-    targetLevel: 'C1',
-    promptEn:
-      'Should universities integrate AI speaking examiners into official graduation exams? Discuss both benefits and ethical risks.',
-    guideVi: 'Nêu quan điểm phản biện đa chiều, sử dụng từ nối học thuật (furthermore, however, consequently...).',
+  HIGH_SCHOOL: {
+    part1: [
+      { sentence: 'Joining school clubs builds teamwork skills and creates unforgettable high school memories.' },
+      { sentence: 'Balancing homework and enough sleep keeps teenagers healthy and focused in class.' },
+      { sentence: 'Learning a foreign language opens doors to international scholarships and cultural exchange.' },
+    ],
+    part2: [
+      {
+        promptEn: 'Describe an extracurricular activity or school club you enjoy and explain what you learn from it.',
+        guideVi: 'Trình bày 25–40 giây: tên hoạt động/CLB, tần suất tham gia và kỹ năng em học được.',
+      },
+      {
+        promptEn: 'Talk about a memorable trip or school event you attended recently.',
+        guideVi: 'Trình bày 25–40 giây: sự kiện diễn ra ở đâu, cùng với ai và điều đáng nhớ nhất.',
+      },
+    ],
+    part3: [
+      {
+        promptEn: 'Do you think high school students should use smartphones during break time at school? Why or why not?',
+        guideVi: 'Nêu quan điểm rõ ràng, đưa ra 1 lợi ích và 1 hạn chế đối với học sinh THPT.',
+      },
+      {
+        promptEn: 'How can teenagers manage stress before important exams effectively?',
+        guideVi: 'Đề xuất 2 cách giảm căng thẳng mùa thi và giải thích tác dụng của chúng.',
+      },
+    ],
   },
-];
+  UNIVERSITY_ADULT: {
+    part1: [
+      { sentence: 'Technology connects students across the world and creates better career opportunities.' },
+      { sentence: 'Effective communication and critical thinking are essential skills in modern workplaces.' },
+      { sentence: 'Sustainable tourism protects local heritage while supporting community economic growth.' },
+      { sentence: 'Continuous self-learning allows professionals to adapt quickly to rapid digital transformation.' },
+    ],
+    part2: [
+      {
+        promptEn:
+          'Describe a useful digital tool or website you frequently use for studying or working, and explain why it is effective.',
+        guideVi: 'Trình bày câu trả lời từ 25–45 giây, nêu rõ tên công cụ, lợi ích và ví dụ thực tế.',
+      },
+      {
+        promptEn:
+          'Describe a challenging task or team project you completed recently and how you solved problems during it.',
+        guideVi: 'Trình bày 25–45 giây: bối cảnh dự án, khó khăn gặp phải và cách bạn phối hợp giải quyết.',
+      },
+      {
+        promptEn:
+          'Talk about a skill you plan to improve over the next year to support your future career.',
+        guideVi: 'Trình bày 25–45 giây: tên kỹ năng, lý do cần thiết và kế hoạch rèn luyện cụ thể.',
+      },
+    ],
+    part3: [
+      {
+        promptEn:
+          'Should universities integrate AI speaking examiners into official graduation exams? Discuss both benefits and ethical risks.',
+        guideVi: 'Nêu quan điểm phản biện đa chiều, sử dụng từ nối học thuật (furthermore, however, consequently...).',
+      },
+      {
+        promptEn:
+          'Does remote work improve employee productivity and work-life balance, or does it weaken company culture?',
+        guideVi: 'Phân tích cả hai mặt tích cực và hạn chế, kèm ví dụ thực tế trong 40–60 giây.',
+      },
+      {
+        promptEn:
+          'Should governments invest more heavily in free public transport to reduce urban traffic and emissions?',
+        guideVi: 'Lập luận có cấu trúc: quan điểm chính, tác động kinh tế - môi trường và giải pháp khả thi.',
+      },
+    ],
+  },
+};
+
+function buildFallbackExamParts(cohort: AgeCohort): AssessmentPart[] {
+  const pool = DYNAMIC_FALLBACK_POOLS[cohort];
+  const p1 = pool.part1[Math.floor(Math.random() * pool.part1.length)];
+  const p2 = pool.part2[Math.floor(Math.random() * pool.part2.length)];
+  const p3 = pool.part3[Math.floor(Math.random() * pool.part3.length)];
+
+  if (cohort === 'MIDDLE_SCHOOL') {
+    return [
+      {
+        partNumber: 1,
+        title: 'PART 1: KHỞI ĐỘNG & PHÁT ÂM (A1)',
+        subtitle: 'Kiểm tra độ rõ âm tiết & phát âm từ vựng quen thuộc',
+        stationType: 'STATION_1',
+        targetLevel: 'A1',
+        promptEn: `Please read aloud clearly: "${p1.sentence}"`,
+        guideVi: 'Đọc to, rõ ràng từng từ trong câu tiếng Anh phía trên.',
+      },
+      {
+        partNumber: 2,
+        title: 'PART 2: KỂ CHUYỆN & TÌNH HUỐNG QUEN THUỘC (A1–A2)',
+        subtitle: 'Diễn đạt về cuộc sống, trường lớp & sở thích',
+        stationType: 'STATION_2',
+        targetLevel: 'A2',
+        promptEn: p2.promptEn,
+        guideVi: p2.guideVi,
+      },
+      {
+        partNumber: 3,
+        title: 'PART 3: CHIA SẺ GÓC NHÌN CỦA EM (A2+–B1)',
+        subtitle: 'Nêu ý kiến & lý do đơn giản gắn với lứa tuổi học sinh',
+        stationType: 'STATION_4',
+        targetLevel: 'B1',
+        promptEn: p3.promptEn,
+        guideVi: p3.guideVi,
+      },
+    ];
+  }
+
+  if (cohort === 'HIGH_SCHOOL') {
+    return [
+      {
+        partNumber: 1,
+        title: 'PART 1: WARM-UP & PHONETICS (A1–A2)',
+        subtitle: 'Kiểm tra ngữ âm cơ bản & độ rõ âm tiết',
+        stationType: 'STATION_1',
+        targetLevel: 'A2',
+        promptEn: `Please read aloud clearly: "${p1.sentence}"`,
+        guideVi: 'Đọc to, tròn vành rõ chữ câu tiếng Anh phía trên với ngữ điệu tự nhiên.',
+      },
+      {
+        partNumber: 2,
+        title: 'PART 2: SITUATIONAL CUE CARD (A2–B1)',
+        subtitle: 'Kể chuyện & xử lý tình huống học đường',
+        stationType: 'STATION_2',
+        targetLevel: 'B1',
+        promptEn: p2.promptEn,
+        guideVi: p2.guideVi,
+      },
+      {
+        partNumber: 3,
+        title: 'PART 3: YOUTH OPINION & REASONING (B1+–B2)',
+        subtitle: 'Trình bày quan điểm & lập luận phù hợp lứa tuổi THPT',
+        stationType: 'STATION_4',
+        targetLevel: 'B2',
+        promptEn: p3.promptEn,
+        guideVi: p3.guideVi,
+      },
+    ];
+  }
+
+  return [
+    {
+      partNumber: 1,
+      title: 'PART 1: WARM-UP & IPA PHONETICS (A2–B1)',
+      subtitle: 'Kiểm tra ngữ âm cơ bản & độ rõ âm vị IPA',
+      stationType: 'STATION_1',
+      targetLevel: 'A2',
+      promptEn: `Please read aloud clearly: "${p1.sentence}"`,
+      guideVi: 'Đọc to, tròn vành rõ chữ câu tiếng Anh phía trên với ngữ điệu tự nhiên.',
+    },
+    {
+      partNumber: 2,
+      title: 'PART 2: SITUATIONAL CUE CARD (B1–B2)',
+      subtitle: 'Xử lý tình huống & Diễn đạt mạch lạc',
+      stationType: 'STATION_2',
+      targetLevel: 'B2',
+      promptEn: p2.promptEn,
+      guideVi: p2.guideVi,
+    },
+    {
+      partNumber: 3,
+      title: 'PART 3: CRITICAL REASONING & FLUENCY (B2–C2)',
+      subtitle: 'Tư duy phản biện & Lập luận nâng cao',
+      stationType: 'STATION_4',
+      targetLevel: 'C1',
+      promptEn: p3.promptEn,
+      guideVi: p3.guideVi,
+    },
+  ];
+}
 
 function mapScoreToCefr(avgScore: number): { level: string; title: string; color: string } {
   if (avgScore >= 92) return { level: 'C2', title: 'Mastery / Native-Like Speaker', color: '#38BDF8' };
@@ -84,9 +346,12 @@ function mapScoreToCefr(avgScore: number): { level: string; title: string; color
 }
 
 export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfile }: Props) {
+  const [ageCohort, setAgeCohort] = useState<AgeCohort>('UNIVERSITY_ADULT');
   const [studentName, setStudentName] = useState<string>('');
   const [studentCode, setStudentCode] = useState<string>('');
-  const [step, setStep] = useState<'INTRO' | 'TESTING' | 'RESULT'>('INTRO');
+  const [step, setStep] = useState<'INTRO' | 'GENERATING' | 'TESTING' | 'RESULT'>('INTRO');
+  const [examParts, setExamParts] = useState<AssessmentPart[]>(() => buildFallbackExamParts('UNIVERSITY_ADULT'));
+  const [examSeed, setExamSeed] = useState<string>('');
   const [partIdx, setPartIdx] = useState<number>(0);
 
   const [isRecording, setIsRecording] = useState<boolean>(false);
@@ -131,15 +396,75 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     };
   }, []);
 
-  const handleStartExam = () => {
+  // Sinh bộ đề độc bản tức thì theo lứa tuổi (chống lộ đề)
+  const handleStartExam = async () => {
     if (!studentName.trim() || !studentCode.trim()) {
-      setErrorMsg('⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số sinh viên (MSSV) để cấp chứng nhận CEFR!');
+      setErrorMsg('⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số học sinh / sinh viên để cấp chứng nhận CEFR!');
       return;
     }
+
     setErrorMsg('');
     setPartIdx(0);
     setPartResults([]);
-    setStep('TESTING');
+    setStep('GENERATING');
+
+    const fallbackParts = buildFallbackExamParts(ageCohort);
+    const localSeed = `${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).substring(2, 6).toUpperCase()}`;
+
+    try {
+      const isLocalhost =
+        typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+      const apiBaseUrl = isLocalhost ? 'https://vipespeak-arena.vercel.app' : '';
+
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 7500);
+
+      const res = await fetch(`${apiBaseUrl}/api/generate-cefr-exam`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ageGroup: ageCohort,
+          studentCode: studentCode.trim().toUpperCase(),
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (!res.ok) throw new Error('API fallback');
+      const data = await res.json();
+
+      if (data?.part1_readAloud?.sentence && data?.part2_situational?.questionEn && data?.part3_critical?.motionEn) {
+        const dynamicParts: AssessmentPart[] = [
+          {
+            ...fallbackParts[0],
+            promptEn: `Please read aloud clearly: "${String(data.part1_readAloud.sentence).trim()}"`,
+            guideVi: data.part1_readAloud.instructionVi || fallbackParts[0].guideVi,
+          },
+          {
+            ...fallbackParts[1],
+            promptEn: String(data.part2_situational.questionEn).trim(),
+            guideVi: data.part2_situational.hintVi || fallbackParts[1].guideVi,
+          },
+          {
+            ...fallbackParts[2],
+            promptEn: String(data.part3_critical.motionEn).trim(),
+            guideVi: data.part3_critical.hintVi || fallbackParts[2].guideVi,
+          },
+        ];
+        setExamParts(dynamicParts);
+        setExamSeed(data.examSeed || localSeed);
+      } else {
+        setExamParts(fallbackParts);
+        setExamSeed(localSeed);
+      }
+    } catch {
+      // Dự phòng mượt mà từ kho câu hỏi biến thể theo lứa tuổi nếu mạng chậm
+      setExamParts(fallbackParts);
+      setExamSeed(localSeed);
+    } finally {
+      setStep('TESTING');
+    }
   };
 
   const startRecordingPart = async () => {
@@ -183,7 +508,6 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         monitorMic();
       }
 
-      // Chọn định dạng tương thích đa trình duyệt (Chrome Android + Safari iOS)
       const MR = (window as any).MediaRecorder;
       let chosenMime = '';
       if (MR?.isTypeSupported?.('audio/webm;codecs=opus')) {
@@ -241,7 +565,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         return;
       }
 
-      const currentPart = CEFR_EXAM_PARTS[partIdx];
+      const currentPart = examParts[partIdx];
       const recordedDuration = Math.max(1, timerSec);
       const fileExt = mimeUsed.includes('mp4') ? 'm4a' : 'webm';
 
@@ -252,7 +576,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
           'prompt',
           currentPart.partNumber === 1
             ? currentPart.promptEn
-            : `Mode: FREE_SPEECH | CEFR Assessment Part ${currentPart.partNumber}: ${currentPart.promptEn}`
+            : `Mode: FREE_SPEECH | Cohort: ${ageCohort} | CEFR Assessment Part ${currentPart.partNumber}: ${currentPart.promptEn}`
         );
         fd.append('stationType', currentPart.stationType);
         fd.append('level', currentPart.targetLevel);
@@ -312,7 +636,26 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         const updatedList = [...partResults, newRecord];
         setPartResults(updatedList);
 
-        if (partIdx < CEFR_EXAM_PARTS.length - 1) {
+        if (partIdx < examParts.length - 1) {
+          // Adaptive Ceiling: Nếu học sinh Cấp 2 ở Part 1+2 đạt điểm thấp (< 45đ), hạ nhẹ câu hỏi Part 3 cho vừa sức
+          if (partIdx === 1 && ageCohort === 'MIDDLE_SCHOOL') {
+            const p12Avg = (updatedList[0].score + newRecord.score) / 2;
+            if (p12Avg < 45) {
+              setExamParts((prev) =>
+                prev.map((item, idx) =>
+                  idx === 2
+                    ? {
+                        ...item,
+                        title: 'PART 3: CHIA SẺ SỞ THÍCH CÁ NHÂN (A1–A2)',
+                        targetLevel: 'A2',
+                        promptEn: 'What do you like doing after school, and who do you usually do it with?',
+                        guideVi: 'Kể 2 hoạt động em thích làm sau giờ học (chơi thể thao, nghe nhạc, vẽ tranh...) trong 15–25 giây.',
+                      }
+                    : item
+                )
+              );
+            }
+          }
           setPartIdx((idx) => idx + 1);
         } else {
           await finalizeCefrCertificate(updatedList);
@@ -332,7 +675,6 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
       } catch {
         processRecordedAudio();
       }
-      // Dự phòng 900ms nếu trình duyệt iOS/Zalo không kích hoạt onstop
       setTimeout(processRecordedAudio, 900);
     } else {
       processRecordedAudio();
@@ -342,7 +684,11 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
   const finalizeCefrCertificate = async (results: typeof partResults) => {
     if (!supabase || results.length === 0) return;
 
-    const avgScore = Math.round(results.reduce((sum, r) => sum + r.score, 0) / results.length);
+    const rawAvg = Math.round(results.reduce((sum, r) => sum + r.score, 0) / results.length);
+    // Giới hạn trần điểm hợp lý theo khung năng lực lứa tuổi
+    const cohortCap = ageCohort === 'MIDDLE_SCHOOL' ? 78 : ageCohort === 'HIGH_SCHOOL' ? 88 : 100;
+    const avgScore = Math.min(cohortCap, rawAvg);
+
     const avgWpm = Math.round(results.reduce((sum, r) => sum + (r.wpm || 115), 0) / results.length);
     const p1Score = Math.round(Number(results.find((r) => r.part === 1)?.score ?? results[0]?.score ?? avgScore));
     const p2Score = Math.round(Number(results.find((r) => r.part === 2)?.score ?? results[1]?.score ?? avgScore));
@@ -351,7 +697,6 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     const cleanCode = studentCode.trim().toUpperCase().replace(/^SPEAK-/, '');
     const cleanName = studentName.trim();
 
-    // 1. Áp dụng Khóa Sàn CEFR (không tụt hạng nếu lần test sau điểm thấp hơn)
     const { data: existingProf } = await supabase
       .from('profiles')
       .select('*')
@@ -362,7 +707,6 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     const lockedPeakScore = Math.max(prevPeak, avgScore);
     const lockedCefr = mapScoreToCefr(lockedPeakScore);
 
-    // 2. Lưu hoặc cập nhật đầy đủ hồ sơ lên bảng profiles để DoublesPairScreen tra cứu tức thì
     const profilePayload: Record<string, any> = {
       student_code: cleanCode,
       student_id: cleanCode,
@@ -382,7 +726,6 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
       await supabase.from('profiles').insert([profilePayload]);
     }
 
-    // 3. Lưu biên bản kiểm định vào bảng matches theo mẫu điểm thành phần Part 1 / Part 2 / Part 3
     await supabase.from('matches').insert([
       {
         round_name: `CEFR Official Assessment (${lockedCefr.level})`,
@@ -395,12 +738,14 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         final_score: avgScore,
         winner_code: cleanCode,
         prompt_data: {
-          motion_en: '3-Part Standardized CEFR Speaking Placement Test',
+          motion_en: `Dynamic 3-Part CEFR Placement Test [${ageCohort}] • Seed: ${examSeed}`,
+          age_cohort: ageCohort,
+          exam_seed: examSeed,
           parts: results,
           avg_wpm: avgWpm,
         },
         ai_feedback: {
-          vi: `Chứng nhận đạt chuẩn CEFR ${lockedCefr.level} (${avgScore}/100đ) • Part 1: ${p1Score}đ, Part 2: ${p2Score}đ, Part 3: ${p3Score}đ.`,
+          vi: `Chứng nhận đạt chuẩn CEFR ${lockedCefr.level} (${avgScore}/100đ • Nhóm ${AGE_COHORT_CONFIG[ageCohort].label}) • Part 1: ${p1Score}đ, Part 2: ${p2Score}đ, Part 3: ${p3Score}đ.`,
           en: `Certified CEFR Level ${lockedCefr.level} (${avgScore}/100) • Part 1: ${p1Score}, Part 2: ${p2Score}, Part 3: ${p3Score}.`,
         },
         live_status: 'FINISHED',
@@ -408,12 +753,16 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     ]);
   };
 
-  const currentPart = CEFR_EXAM_PARTS[partIdx];
-  const overallAvg =
+  const activeCohortMeta = AGE_COHORT_CONFIG[ageCohort];
+  const currentPart = examParts[partIdx];
+  const rawOverallAvg =
     partResults.length > 0
       ? Math.round(partResults.reduce((sum, r) => sum + r.score, 0) / partResults.length)
       : 0;
+  const cohortCap = ageCohort === 'MIDDLE_SCHOOL' ? 78 : ageCohort === 'HIGH_SCHOOL' ? 88 : 100;
+  const overallAvg = Math.min(cohortCap, rawOverallAvg);
   const finalCefr = mapScoreToCefr(overallAvg);
+
   const currentOrigin =
     typeof window !== 'undefined' && window.location?.origin
       ? window.location.origin
@@ -433,7 +782,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
           </TouchableOpacity>
           <Text style={styles.headerTitle}>🎓 KIỂM ĐỊNH NĂNG LỰC NÓI CHUẨN CEFR</Text>
           <View style={styles.badgeTag}>
-            <Text style={styles.badgeTagText}>IPA • QR VERIFIED</Text>
+            <Text style={styles.badgeTagText}>DYNAMIC • ANTI-LEAK</Text>
           </View>
         </View>
 
@@ -449,18 +798,46 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
               <Text style={styles.eyebrow}>🔬 CAMBRIDGE CEFR & GEMINI IPA PLACEMENT</Text>
               <Text style={styles.cardTitle}>Bài Kiểm Tra Xếp Hạng Năng Lực Nói (A1 – C2)</Text>
               <Text style={styles.cardSub}>
-                Hoàn thành 3 phần đánh giá liên tiếp để xác định cấp độ CEFR thực tế, phân tích âm vị IPA và cấp Hộ chiếu điện tử có mã QR xác thực:
+                Hệ thống tự động sinh bộ đề độc bản ngay khi bắt đầu (không lặp đề) và điều chỉnh độ khó phù hợp từng lứa tuổi:
               </Text>
 
+              {/* BỘ CHỌN LỨA TUỔI / ĐỐI TƯỢNG */}
+              <Text style={styles.sectionLabel}>1. Chọn Nhóm Lứa Tuổi / Đối Tượng Thí Sinh:</Text>
+              <View style={styles.cohortGrid}>
+                {(Object.keys(AGE_COHORT_CONFIG) as AgeCohort[]).map((key) => {
+                  const item = AGE_COHORT_CONFIG[key];
+                  const isSelected = ageCohort === key;
+                  return (
+                    <TouchableOpacity
+                      key={key}
+                      style={[styles.cohortCard, isSelected && styles.cohortCardActive]}
+                      onPress={() => setAgeCohort(key)}
+                    >
+                      <Text style={[styles.cohortBadge, isSelected && { color: '#020617' }]}>
+                        {item.badge}
+                      </Text>
+                      <Text style={[styles.cohortCefr, isSelected && { color: '#064E3B' }]}>
+                        Thang đo: {item.cefrRange}
+                      </Text>
+                      <Text style={[styles.cohortDesc, isSelected && { color: '#0F172A' }]}>
+                        {item.desc}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {/* XEM TRƯỚC CẤU TRÚC 3 PHẦN TƯƠNG ỨNG LỨA TUỔI */}
               <View style={styles.partPreviewList}>
-                {CEFR_EXAM_PARTS.map((p) => (
-                  <View key={p.partNumber} style={styles.partPreviewItem}>
+                {activeCohortMeta.previewParts.map((p, idx) => (
+                  <View key={idx} style={styles.partPreviewItem}>
                     <Text style={styles.partPreviewTitle}>{p.title}</Text>
                     <Text style={styles.partPreviewSub}>{p.subtitle}</Text>
                   </View>
                 ))}
               </View>
 
+              <Text style={styles.sectionLabel}>2. Thông Tin Thí Sinh Cấp Chứng Nhận:</Text>
               <TextInput
                 style={styles.input}
                 placeholder="Họ và tên thí sinh (*)"
@@ -470,7 +847,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
               />
               <TextInput
                 style={styles.input}
-                placeholder="Mã số sinh viên (VD: 2685014) (*)"
+                placeholder="Mã số học sinh / sinh viên (VD: 2685014) (*)"
                 placeholderTextColor="#64748B"
                 autoCapitalize="characters"
                 value={studentCode}
@@ -478,8 +855,22 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
               />
 
               <TouchableOpacity style={styles.primaryBtn} onPress={handleStartExam}>
-                <Text style={styles.primaryBtnText}>🚀 BẮT ĐẦU KIỂM ĐỊNH 3 PHẦN</Text>
+                <Text style={styles.primaryBtnText}>
+                  🚀 SINH ĐỀ ĐỘC BẢN & BẮT ĐẦU KIỂM ĐỊNH ({activeCohortMeta.label.toUpperCase()})
+                </Text>
               </TouchableOpacity>
+            </View>
+          )}
+
+          {step === 'GENERATING' && (
+            <View style={[styles.card, { alignItems: 'center', paddingVertical: 40 }]}>
+              <ActivityIndicator size="large" color="#10B981" />
+              <Text style={styles.gradingText}>
+                ⚡ ĐANG SINH BỘ ĐỀ ĐỘC BẢN CHO {activeCohortMeta.label.toUpperCase()}...
+              </Text>
+              <Text style={styles.cardSub}>
+                Đang khởi tạo 3 câu hỏi mới theo chuẩn {activeCohortMeta.cefrRange} để đảm bảo công bằng tuyệt đối.
+              </Text>
             </View>
           )}
 
@@ -487,9 +878,12 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
             <View style={styles.card}>
               <View style={styles.progressRow}>
                 <Text style={styles.stepPill}>
-                  PHẦN {currentPart.partNumber} / {CEFR_EXAM_PARTS.length}
+                  PHẦN {currentPart.partNumber} / {examParts.length}
                 </Text>
-                <Text style={styles.levelTargetPill}>Mức chuẩn: CEFR {currentPart.targetLevel}</Text>
+                <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                  {examSeed ? <Text style={styles.seedPill}>MÃ ĐỀ: #{examSeed}</Text> : null}
+                  <Text style={styles.levelTargetPill}>Mức chuẩn: {currentPart.targetLevel}</Text>
+                </View>
               </View>
 
               <Text style={styles.partHeading}>{currentPart.title}</Text>
@@ -548,7 +942,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
               </Text>
               <Text style={styles.certStudentName}>{studentName.toUpperCase()}</Text>
               <Text style={styles.certStudentCode}>
-                SPEAK-{cleanCodeDisplay} • MSSV: {cleanCodeDisplay}
+                SPEAK-{cleanCodeDisplay} • {activeCohortMeta.label} • Mã đề #{examSeed}
               </Text>
 
               <View style={[styles.cefrLevelBox, { borderColor: `${finalCefr.color}66` }]}>
@@ -679,16 +1073,37 @@ const styles = StyleSheet.create({
   eyebrow: { color: '#10B981', fontSize: 11, fontWeight: '800', textAlign: 'center' },
   cardTitle: { color: '#FFFFFF', fontSize: 20, fontWeight: '900', textAlign: 'center' },
   cardSub: { color: '#94A3B8', fontSize: 12.5, textAlign: 'center', lineHeight: 19 },
-  partPreviewList: { gap: 10, marginVertical: 4 },
+  sectionLabel: { color: '#7DD3FC', fontSize: 12, fontWeight: '800', marginTop: 4 },
+
+  cohortGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  cohortCard: {
+    flexGrow: 1,
+    flexBasis: 240,
+    backgroundColor: '#0B1120',
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.12)',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+  },
+  cohortCardActive: {
+    backgroundColor: '#10B981',
+    borderColor: '#10B981',
+  },
+  cohortBadge: { color: '#FFFFFF', fontSize: 12.5, fontWeight: '900' },
+  cohortCefr: { color: '#6EE7B7', fontSize: 11, fontWeight: '800' },
+  cohortDesc: { color: '#94A3B8', fontSize: 11, lineHeight: 16 },
+
+  partPreviewList: { gap: 8, marginVertical: 2 },
   partPreviewItem: {
     backgroundColor: '#0B1120',
-    padding: 12,
-    borderRadius: 12,
+    padding: 11,
+    borderRadius: 10,
     borderLeftWidth: 3,
     borderLeftColor: '#10B981',
   },
-  partPreviewTitle: { color: '#7DD3FC', fontSize: 12, fontWeight: '900' },
-  partPreviewSub: { color: '#CBD5E1', fontSize: 11.5, marginTop: 3 },
+  partPreviewTitle: { color: '#7DD3FC', fontSize: 11.5, fontWeight: '900' },
+  partPreviewSub: { color: '#CBD5E1', fontSize: 11, marginTop: 2 },
 
   input: {
     backgroundColor: '#0B1120',
@@ -701,7 +1116,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   primaryBtn: { backgroundColor: '#10B981', paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
-  primaryBtnText: { color: '#020617', fontSize: 13, fontWeight: '900' },
+  primaryBtnText: { color: '#020617', fontSize: 12.5, fontWeight: '900' },
   secondaryBtn: {
     backgroundColor: 'rgba(56,189,248,0.12)',
     paddingVertical: 14,
@@ -710,9 +1125,9 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(56,189,248,0.4)',
     alignItems: 'center',
   },
-  secondaryBtnText: { color: '#7DD3FC', fontSize: 13, fontWeight: '900' },
+  secondaryBtnText: { color: '#7DD3FC', fontSize: 12.5, fontWeight: '900' },
 
-  progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  progressRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
   stepPill: {
     backgroundColor: 'rgba(56,189,248,0.16)',
     color: '#7DD3FC',
@@ -720,6 +1135,15 @@ const styles = StyleSheet.create({
     fontWeight: '900',
     paddingHorizontal: 10,
     paddingVertical: 4,
+    borderRadius: 6,
+  },
+  seedPill: {
+    backgroundColor: 'rgba(245,158,11,0.15)',
+    color: '#FCD34D',
+    fontSize: 10.5,
+    fontWeight: '800',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
     borderRadius: 6,
   },
   levelTargetPill: { color: '#6EE7B7', fontSize: 12, fontWeight: '800' },
@@ -735,7 +1159,7 @@ const styles = StyleSheet.create({
   promptText: { color: '#FFFFFF', fontSize: 16, fontWeight: '800', lineHeight: 24 },
 
   gradingBox: { alignItems: 'center', paddingVertical: 20, gap: 10 },
-  gradingText: { color: '#7DD3FC', fontSize: 13, fontWeight: '800' },
+  gradingText: { color: '#7DD3FC', fontSize: 13, fontWeight: '800', textAlign: 'center' },
   recordBtn: { backgroundColor: '#F43F5E', paddingVertical: 14, borderRadius: 12, alignItems: 'center' },
   recordBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '900' },
   timerLive: { color: '#FDA4AF', fontSize: 20, fontWeight: '900' },
