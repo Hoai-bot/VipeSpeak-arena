@@ -79,20 +79,20 @@ const AGE_COHORT_CONFIG: Record<
     id: 'HIGH_SCHOOL',
     badge: '🏫 THPT (15–18 tuổi)',
     label: 'Học sinh Cấp 3',
-    cefrRange: 'A1 – B2',
-    desc: 'Chủ đề đời sống học đường, kỹ năng quản lý thời gian, hoạt động ngoại khóa và công nghệ gần gũi.',
+    cefrRange: 'A1 – C1',
+    desc: 'Chủ đề đời sống học đường, công nghệ, định hướng tương lai & vấn đề xã hội vừa tầm tuổi teen (mở trần tới C1).',
     previewParts: [
       {
-        title: 'PART 1: WARM-UP & PHONETICS (A1–A2)',
-        subtitle: 'Đọc câu 14–18 từ kiểm tra âm vị IPA và ngữ điệu tự nhiên',
+        title: 'PART 1: WARM-UP & PHONETICS (A1–B1)',
+        subtitle: 'Đọc câu 14–20 từ kiểm tra âm vị IPA, nối âm và ngữ điệu tự nhiên',
       },
       {
-        title: 'PART 2: SITUATIONAL CUE CARD (A2–B1)',
-        subtitle: 'Xử lý tình huống học tập, chọn CLB ngoại khóa hoặc thói quen hằng ngày',
+        title: 'PART 2: SITUATIONAL CUE CARD (A2–B2)',
+        subtitle: 'Xử lý tình huống học tập, hoạt động ngoại khóa & trải nghiệm cá nhân',
       },
       {
-        title: 'PART 3: YOUTH PERSPECTIVE & REASONING (B1+–B2)',
-        subtitle: 'Trình bày quan điểm và lý do về các vấn đề gần gũi với tuổi teen',
+        title: 'PART 3: CRITICAL THINKING & REASONING (B1–C1)',
+        subtitle: 'Lập luận đa chiều về các vấn đề gần gũi với thanh thiếu niên & tương lai',
       },
     ],
   },
@@ -119,7 +119,7 @@ const AGE_COHORT_CONFIG: Record<
   },
 };
 
-// Ngân hàng biến thể dự phòng theo từng lứa tuổi (dùng khi mất mạng hoặc API sinh đề quá 7 giây)
+// Ngân hàng biến thể dự phòng theo từng lứa tuổi (dùng khi mất mạng hoặc API sinh đề quá 7.5 giây)
 const DYNAMIC_FALLBACK_POOLS: Record<
   AgeCohort,
   {
@@ -181,6 +181,12 @@ const DYNAMIC_FALLBACK_POOLS: Record<
       },
     ],
     part3: [
+      {
+        promptEn:
+          'How is Artificial Intelligence changing the way high school students study, and what skills remain irreplaceable by machines?',
+        guideVi:
+          'Phân tích hai mặt (cơ hội & rủi ro phụ thuộc AI), sử dụng từ nối học thuật (moreover, nevertheless, consequently...).',
+      },
       {
         promptEn: 'Do you think high school students should use smartphones during break time at school? Why or why not?',
         guideVi: 'Nêu quan điểm rõ ràng, đưa ra 1 lợi ích và 1 hạn chế đối với học sinh THPT.',
@@ -277,28 +283,28 @@ function buildFallbackExamParts(cohort: AgeCohort): AssessmentPart[] {
     return [
       {
         partNumber: 1,
-        title: 'PART 1: WARM-UP & PHONETICS (A1–A2)',
-        subtitle: 'Kiểm tra ngữ âm cơ bản & độ rõ âm tiết',
+        title: 'PART 1: WARM-UP & PHONETICS (A1–B1)',
+        subtitle: 'Kiểm tra ngữ âm chuẩn IPA & độ rõ âm tiết',
         stationType: 'STATION_1',
-        targetLevel: 'A2',
+        targetLevel: 'B1',
         promptEn: `Please read aloud clearly: "${p1.sentence}"`,
         guideVi: 'Đọc to, tròn vành rõ chữ câu tiếng Anh phía trên với ngữ điệu tự nhiên.',
       },
       {
         partNumber: 2,
-        title: 'PART 2: SITUATIONAL CUE CARD (A2–B1)',
+        title: 'PART 2: SITUATIONAL CUE CARD (A2–B2)',
         subtitle: 'Kể chuyện & xử lý tình huống học đường',
         stationType: 'STATION_2',
-        targetLevel: 'B1',
+        targetLevel: 'B2',
         promptEn: p2.promptEn,
         guideVi: p2.guideVi,
       },
       {
         partNumber: 3,
-        title: 'PART 3: YOUTH OPINION & REASONING (B1+–B2)',
-        subtitle: 'Trình bày quan điểm & lập luận phù hợp lứa tuổi THPT',
+        title: 'PART 3: CRITICAL THINKING & REASONING (B1–C1)',
+        subtitle: 'Trình bày quan điểm & lập luận đa chiều phù hợp lứa tuổi THPT',
         stationType: 'STATION_4',
-        targetLevel: 'B2',
+        targetLevel: 'C1',
         promptEn: p3.promptEn,
         guideVi: p3.guideVi,
       },
@@ -459,7 +465,6 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         setExamSeed(localSeed);
       }
     } catch {
-      // Dự phòng mượt mà từ kho câu hỏi biến thể theo lứa tuổi nếu mạng chậm
       setExamParts(fallbackParts);
       setExamSeed(localSeed);
     } finally {
@@ -637,10 +642,12 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
         setPartResults(updatedList);
 
         if (partIdx < examParts.length - 1) {
-          // Adaptive Ceiling: Nếu học sinh Cấp 2 ở Part 1+2 đạt điểm thấp (< 45đ), hạ nhẹ câu hỏi Part 3 cho vừa sức
-          if (partIdx === 1 && ageCohort === 'MIDDLE_SCHOOL') {
+          // Adaptive Ceiling & Upscaling ở bước chuyển sang Part 3
+          if (partIdx === 1) {
             const p12Avg = (updatedList[0].score + newRecord.score) / 2;
-            if (p12Avg < 45) {
+
+            // 1. Học sinh Cấp 2 điểm thấp (< 45đ) -> hạ nhẹ câu hỏi Part 3 cho vừa sức
+            if (ageCohort === 'MIDDLE_SCHOOL' && p12Avg < 45) {
               setExamParts((prev) =>
                 prev.map((item, idx) =>
                   idx === 2
@@ -649,7 +656,27 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
                         title: 'PART 3: CHIA SẺ SỞ THÍCH CÁ NHÂN (A1–A2)',
                         targetLevel: 'A2',
                         promptEn: 'What do you like doing after school, and who do you usually do it with?',
-                        guideVi: 'Kể 2 hoạt động em thích làm sau giờ học (chơi thể thao, nghe nhạc, vẽ tranh...) trong 15–25 giây.',
+                        guideVi:
+                          'Kể 2 hoạt động em thích làm sau giờ học (chơi thể thao, nghe nhạc, vẽ tranh...) trong 15–25 giây.',
+                      }
+                    : item
+                )
+              );
+            }
+
+            // 2. Học sinh THPT xuất sắc (>= 80đ ở Part 1+2) -> mở câu hỏi lập luận học thuật chuẩn C1
+            if (ageCohort === 'HIGH_SCHOOL' && p12Avg >= 80) {
+              setExamParts((prev) =>
+                prev.map((item, idx) =>
+                  idx === 2
+                    ? {
+                        ...item,
+                        title: 'PART 3: ADVANCED CRITICAL REASONING (C1)',
+                        targetLevel: 'C1',
+                        promptEn:
+                          'How is Artificial Intelligence reshaping the way high school students learn, and which human skills remain irreplaceable?',
+                        guideVi:
+                          'Lập luận phản biện đa chiều chuẩn C1 (40–60 giây), sử dụng từ nối học thuật (moreover, nevertheless, consequently...).',
                       }
                     : item
                 )
@@ -685,8 +712,8 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     if (!supabase || results.length === 0) return;
 
     const rawAvg = Math.round(results.reduce((sum, r) => sum + r.score, 0) / results.length);
-    // Giới hạn trần điểm hợp lý theo khung năng lực lứa tuổi
-    const cohortCap = ageCohort === 'MIDDLE_SCHOOL' ? 78 : ageCohort === 'HIGH_SCHOOL' ? 88 : 100;
+    // Mở trần điểm THPT lên 96đ để thí sinh 15–18 tuổi xuất sắc đạt trọn vẹn C1 / chạm ngưỡng C2
+    const cohortCap = ageCohort === 'MIDDLE_SCHOOL' ? 82 : ageCohort === 'HIGH_SCHOOL' ? 96 : 100;
     const avgScore = Math.min(cohortCap, rawAvg);
 
     const avgWpm = Math.round(results.reduce((sum, r) => sum + (r.wpm || 115), 0) / results.length);
@@ -759,7 +786,7 @@ export default function CefrAssessmentScreen({ onBack, onCompletedNavigateProfil
     partResults.length > 0
       ? Math.round(partResults.reduce((sum, r) => sum + r.score, 0) / partResults.length)
       : 0;
-  const cohortCap = ageCohort === 'MIDDLE_SCHOOL' ? 78 : ageCohort === 'HIGH_SCHOOL' ? 88 : 100;
+  const cohortCap = ageCohort === 'MIDDLE_SCHOOL' ? 82 : ageCohort === 'HIGH_SCHOOL' ? 96 : 100;
   const overallAvg = Math.min(cohortCap, rawOverallAvg);
   const finalCefr = mapScoreToCefr(overallAvg);
 

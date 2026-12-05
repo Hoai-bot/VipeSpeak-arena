@@ -11,10 +11,10 @@ const DOMAINS_BY_AGE: Record<string, string[]> = {
   ],
   HIGH_SCHOOL: [
     'Extracurricular Clubs & Volunteering',
-    'Study Habits & Time Management',
+    'AI & Digital Tools in High School Study',
     'Teenagers & Social Media Balance',
-    'Travel, Culture & Local Festivals',
-    'Protecting the Local Environment',
+    'Future Career Choices & University Prep',
+    'Youth Action for Local Environment',
   ],
   UNIVERSITY_ADULT: [
     'Digital Learning & AI in Education',
@@ -44,7 +44,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ageGroup === 'MIDDLE_SCHOOL'
       ? 'Audience: Middle school students aged 11-15 (CEFR Pre-A1 to B1). Use simple, concrete, everyday school/family vocabulary. NO adult politics, economics, or abstract social issues.'
       : ageGroup === 'HIGH_SCHOOL'
-      ? 'Audience: High school students aged 15-18 (CEFR A1 to B2). Use relatable teenage school-life and practical personal topics.'
+      ? 'Audience: High school students aged 15-18 (CEFR A1 to C1). Keep scenarios relatable to teenagers (education, AI in study, youth culture, environment, future career choices), while allowing Part 3 to challenge strong students up to C1 critical reasoning.'
       : 'Audience: University students & adults aged 18+ (CEFR A2 to C2).';
 
   const systemPrompt = `You are a certified CEFR English speaking examiner. Generate a BRAND NEW, non-repeatable 3-part speaking placement test.
