@@ -51,10 +51,29 @@ interface TurnEvaluationDetail {
   };
 }
 
+interface SandbagBreachInfo {
+  detected: boolean;
+  playerCode: string;
+  playerName: string;
+  declaredCefr: string;
+  actualScore: number;
+  promotedCefr: string;
+  reasonVi: string;
+}
+
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function toValidUuidOrNull(rawId: unknown): string | null {
   const str = String(rawId || '').trim();
   return UUID_REGEX.test(str) ? str : null;
+}
+
+function mapActualScoreToCefrTier(score: number): string {
+  if (score >= 92) return 'C2';
+  if (score >= 82) return 'C1';
+  if (score >= 75) return 'B2';
+  if (score >= 58) return 'B1';
+  if (score >= 42) return 'A2';
+  return 'A1';
 }
 
 const SAMPLE_MOTIONS_BY_LEVEL: Record<string, { motion_en: string; context_vi: string; context_en: string }[]> = {
@@ -115,7 +134,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const t = ARENA_TRANSLATIONS[lang];
   const isVi = lang === 'vi';
 
-  // Kiểm tra quyền Giảng viên (INSTRUCTOR) để chỉ hiển thị khung phát đề cho GV
   const [isInstructor, setIsInstructor] = useState<boolean>(false);
 
   // Bước 1: Check-in thí sinh & tạo/vào phòng đấu
@@ -152,15 +170,14 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const [debateRoundsData, setDebateRoundsData] = useState<Record<string, any>>({});
   const [pairTurnSlot, setPairTurnSlot] = useState<'P1' | 'P2'>('P1');
 
-  // Lưu chi tiết kết quả AI & Âm vị IPA của lượt vừa chấm
   const [latestEvalDetail, setLatestEvalDetail] = useState<TurnEvaluationDetail | null>(null);
+  const [sandbagAlert, setSandbagAlert] = useState<SandbagBreachInfo | null>(null);
 
   const mediaRecorderRef = useRef<any>(null);
   const audioChunksRef = useRef<any[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const broadcastChannelRef = useRef<any>(null);
 
-  // Giám sát chống chuyển tab ngay khi đề bài mở khóa
   const { tabSwitchCount, isDisqualified } = useArenaAntiCheat({
     matchId: matchRecord?.id || null,
     playerSlot,
@@ -175,7 +192,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     },
   });
 
-  // Xác định người đang mở màn hình là Giảng viên hay Sinh viên
   useEffect(() => {
     const verifyRole = async () => {
       if (!supabase) return;
@@ -197,7 +213,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     verifyRole();
   }, []);
 
-  // Kênh Live Broadcast phát đề tức thì từ Giảng viên -> Toàn bộ thiết bị sinh viên
   useEffect(() => {
     if (!supabase) return;
 
@@ -224,7 +239,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     };
 
     const fetchActiveBroadcast = async () => {
-      // Lấy bản ghi phát đề mới nhất không phụ thuộc đồng hồ máy sinh viên
       const { data: latestBc } = await supabase
         .from('matches')
         .select('prompt_data, cefr_level, live_status, created_at')
@@ -240,7 +254,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
 
     fetchActiveBroadcast();
 
-    // Lắng nghe cả sự kiện broadcast trực tiếp lẫn sự kiện INSERT vào bảng matches
     const bcChannel = supabase
       .channel('vipespeak-class-broadcast')
       .on('broadcast', { event: 'NEW_CLASS_PROMPT' }, (msg: any) => {
@@ -287,7 +300,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     };
   }, []);
 
-  // Lắng nghe đồng bộ phòng đấu 2 thiết bị Online qua Supabase Realtime
   useEffect(() => {
     if (!supabase || !matchRecord?.id) return;
 
@@ -312,7 +324,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     };
   }, [matchRecord?.id]);
 
-  // Đồng hồ đếm ngược 15 giây chuẩn bị
   useEffect(() => {
     if (phase !== 'PREP_LOCKED') return;
     if (prepSecondsLeft <= 0) {
@@ -323,14 +334,12 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     return () => clearTimeout(timer);
   }, [phase, prepSecondsLeft]);
 
-  // Đồng hồ đếm giây thu âm
   useEffect(() => {
     if (phase !== 'RECORDING') return;
     const timer = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
     return () => clearInterval(timer);
   }, [phase]);
 
-  // Dọn dẹp luồng Micro khi rời màn hình
   useEffect(() => {
     return () => {
       if (streamRef.current) {
@@ -340,7 +349,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     };
   }, []);
 
-  // Hàm phát đề tức thì cho toàn bộ lớp học (Chỉ dành cho Giảng viên)
   const handleBroadcastPromptToClass = async () => {
     if (!isInstructor) return;
     const promptToSend = customPromptEn.trim();
@@ -456,12 +464,12 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
 
     setIsJoining(true);
     setStatusMsg('');
+    setSandbagAlert(null);
     try {
       const cleanCode = studentCode.trim().toUpperCase().replace(/^SPEAK-/, '');
       const cleanName = studentName.trim();
       const validTournamentUuid = toValidUuidOrNull(tournament.id);
 
-      // 1. Ghi sổ cái tournament_participants khi tournament.id là UUID hợp lệ trên DB
       if (validTournamentUuid) {
         const participantRows = [
           {
@@ -483,7 +491,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         });
       }
 
-      // 2. Tham gia phòng có sẵn bằng Mã phòng 6 ký tự
       const joinCode = roomCodeInput.trim().toUpperCase();
       if (joinCode) {
         const { data: existingMatch, error: findErr } = await supabase
@@ -515,7 +522,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         return;
       }
 
-      // 3. Tạo trận đấu mới (Ưu tiên đề Live Broadcast của giảng viên nếu đang phát)
       const levelPool = SAMPLE_MOTIONS_BY_LEVEL[selectedCefr] || SAMPLE_MOTIONS_BY_LEVEL.B1;
       const fallbackPrompt = levelPool[Math.floor(Math.random() * levelPool.length)];
       const trimmedCustom = liveBroadcastPrompt?.prompt || (isInstructor ? customPromptEn.trim() : '') || '';
@@ -527,7 +533,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           }
         : fallbackPrompt;
 
-      // Lưu Mã PIN hội trường giảng viên đọc vào room_code để lọc bảng điểm Excel theo lớp
       const cleanHallPin = offlinePinInput.trim().toUpperCase();
       const generatedRoomCode =
         cleanHallPin || Math.random().toString(36).substring(2, 8).toUpperCase();
@@ -659,6 +664,83 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     };
   };
 
+  // =========================================================================
+  // 🛡️ ANTI-SANDBAGGING ENGINE: PHÁT HIỆN VƯỢT TRẦN & TỰ ĐỘNG ĐÔN HẠNG
+  // =========================================================================
+  const evaluateAndEnforceAntiSandbagging = async (params: {
+    playerCode: string;
+    playerName: string;
+    declaredBracket: string;
+    overallScore: number;
+    rubrics?: TurnEvaluationDetail['rubrics'];
+  }): Promise<SandbagBreachInfo | null> => {
+    const cleanCode = String(params.playerCode || '').trim().toUpperCase().replace(/^SPEAK-/, '');
+    if (!cleanCode) return null;
+
+    // Tính điểm lõi ngôn ngữ thực tế (Phát âm + Ngữ pháp + Từ vựng)
+    const pron = Number(params.rubrics?.pronunciation ?? params.overallScore);
+    const gram = Number(params.rubrics?.grammar ?? params.overallScore);
+    const vocab = Number(params.rubrics?.vocabulary ?? params.overallScore);
+    const coreLinguisticScore = Math.round((pron + gram + vocab) / 3);
+    const effectiveSkillScore = Math.max(params.overallScore, coreLinguisticScore);
+
+    // Xác định hạng đăng ký của thí sinh (từ bảng đấu hoặc hồ sơ SPEAK-ID)
+    let declaredCefr = String(params.declaredBracket || '').toUpperCase();
+    let existingProf: any = null;
+
+    if (supabase) {
+      const { data } = await supabase
+        .from('profiles')
+        .select('*')
+        .or(`student_code.eq.${cleanCode},student_id.eq.${cleanCode}`)
+        .maybeSingle();
+      existingProf = data;
+      if (existingProf?.cefr_level && ['A1', 'A2'].includes(String(existingProf.cefr_level).toUpperCase())) {
+        declaredCefr = String(existingProf.cefr_level).toUpperCase();
+      }
+    }
+
+    const isLowBracket = declaredCefr === 'A1' || declaredCefr === 'A2';
+
+    // Nếu thí sinh đăng ký ở bảng A1 hoặc A2 nhưng điểm thực tế >= 75 (tương đương B2+) -> Gắn cờ vượt trần!
+    if (isLowBracket && effectiveSkillScore >= 75) {
+      const promotedCefr = mapActualScoreToCefrTier(effectiveSkillScore);
+      const reasonVi = `⚠️ SANDBAG_DETECTED (Vượt trần bảng đấu ${declaredCefr}): Thí sinh ${params.playerName} (${cleanCode}) đạt ${effectiveSkillScore}/100đ (tương đương bậc ${promotedCefr}), vượt ngưỡng cho phép của bảng ${declaredCefr}. Trận thắng ở bảng thấp bị vô hiệu hóa và hồ sơ SPEAK-ID đã tự động đôn lên bậc ${promotedCefr} cho vòng sau!`;
+
+      if (supabase) {
+        const nextPeak = Math.max(Number(existingProf?.peak_score || 0), effectiveSkillScore);
+        const promoPayload = {
+          student_code: cleanCode,
+          student_id: cleanCode,
+          speak_id: `SPEAK-${cleanCode}`,
+          full_name: params.playerName,
+          cefr_level: promotedCefr,
+          current_cefr: promotedCefr,
+          peak_score: nextPeak,
+          badge_title: `Auto-Promoted ${promotedCefr} • Anti-Sandbag Verified`,
+        };
+
+        if (existingProf?.id) {
+          await supabase.from('profiles').update(promoPayload).eq('id', existingProf.id);
+        } else {
+          await supabase.from('profiles').insert([promoPayload]);
+        }
+      }
+
+      return {
+        detected: true,
+        playerCode: cleanCode,
+        playerName: params.playerName,
+        declaredCefr,
+        actualScore: effectiveSkillScore,
+        promotedCefr,
+        reasonVi,
+      };
+    }
+
+    return null;
+  };
+
   const syncSpeakIdBadgeToProfile = async (finalScoreVal: number) => {
     if (!supabase || !matchRecord?.player1_code) return;
     const codesToSync = [matchRecord.player1_code, matchRecord.player2_code]
@@ -700,7 +782,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           ? pairTurnSlot
           : playerSlot;
 
-      // 1. Tải file âm thanh lên Supabase Storage
       const fileName = `arena_${matchRecord.id}_${currentSlot}_${Date.now()}.webm`;
       let publicAudioUrl = '';
       const { data: upData } = await supabase.storage.from('submissions').upload(fileName, audioBlob, {
@@ -711,13 +792,14 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         publicAudioUrl = urlObj?.publicUrl || '';
       }
 
-      // 2. Gửi sang lõi AI chấm điểm (/api/grade-audio) với Timeout 25 giây chống treo
+      // LƯU Ý QUAN TRỌNG: Gửi level='C1' khi chấm thi đấu chính thức để AI không bị khóa trần điểm ở mức A1/A2,
+      // giúp Anti-Sandbagging Engine đo được chính xác điểm thật (>= 75đ) của thí sinh giấu nghề!
       const promptText = matchRecord.prompt_data?.motion_en || 'English speaking tournament prompt';
       const fd = new FormData();
       fd.append('audio', audioBlob, 'arena_turn.webm');
       fd.append('prompt', `Mode: FREE_SPEECH | Tournament: ${tournament.mode} | Topic: ${promptText}`);
       fd.append('stationType', 'STATION_2');
-      fd.append('level', matchRecord.cefr_level || 'B1');
+      fd.append('level', 'C1');
 
       const controller = new AbortController();
       const timeoutHandle = setTimeout(() => controller.abort(), 25000);
@@ -737,6 +819,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
       const turnTranscript = evalJson?.transcript || '';
       const turnFeedback = evalJson?.feedback || '';
       const phonemeAnalysis: PhonemeAuditResult | null = evalJson?.phonemeAnalysis || null;
+      const parsedRubrics = parseRubricsFromEval(evalJson, turnScore);
 
       setLatestEvalDetail({
         score: turnScore,
@@ -744,8 +827,10 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         feedback: turnFeedback,
         audioUrl: publicAudioUrl,
         phonemeAnalysis,
-        rubrics: parseRubricsFromEval(evalJson, turnScore),
+        rubrics: parsedRubrics,
       });
+
+      const declaredBracket = String(matchRecord.cefr_level || selectedCefr || 'B1').toUpperCase();
 
       // 3. Xử lý riêng cho thể thức DEBATE 3 vòng (6 lượt)
       if (tournament.mode === 'DEBATE') {
@@ -759,6 +844,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             audio_url: publicAudioUrl,
             feedback: turnFeedback,
             phonemeAnalysis,
+            rubrics: parsedRubrics,
           },
         };
         setDebateRoundsData(updatedRounds);
@@ -785,7 +871,32 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         const avgP1 = Math.round(p1Scores.reduce((a, b) => a + b, 0) / 3);
         const avgP2 = Math.round(p2Scores.reduce((a, b) => a + b, 0) / 3);
         const debateFinal = Math.max(avgP1, avgP2);
-        const winner = avgP1 >= avgP2 ? matchRecord.player1_code : matchRecord.player2_code;
+
+        // Kiểm tra Anti-Sandbagging cho cả P1 và P2
+        const breachP1 = await evaluateAndEnforceAntiSandbagging({
+          playerCode: matchRecord.player1_code,
+          playerName: matchRecord.player1_name,
+          declaredBracket,
+          overallScore: avgP1,
+          rubrics: updatedRounds.R3_P1?.rubrics,
+        });
+        const breachP2 = matchRecord.player2_code
+          ? await evaluateAndEnforceAntiSandbagging({
+              playerCode: matchRecord.player2_code,
+              playerName: matchRecord.player2_name,
+              declaredBracket,
+              overallScore: avgP2,
+              rubrics: updatedRounds.R3_P2?.rubrics,
+            })
+          : null;
+
+        const activeBreach = breachP1 || breachP2;
+        if (activeBreach) setSandbagAlert(activeBreach);
+
+        let winner = avgP1 >= avgP2 ? matchRecord.player1_code : matchRecord.player2_code;
+        if (breachP1 && !breachP2) winner = matchRecord.player2_code || 'DISQUALIFIED_SANDBAG';
+        else if (breachP2 && !breachP1) winner = matchRecord.player1_code;
+        else if (breachP1 && breachP2) winner = 'DISQUALIFIED_SANDBAG';
 
         const { data: finalMatch } = await supabase
           .from('matches')
@@ -795,9 +906,13 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             player2_score: avgP2,
             rebuttal_score_p1: updatedRounds.R2_P1?.score || 0,
             rebuttal_score_p2: updatedRounds.R2_P2?.score || 0,
-            final_score: debateFinal,
+            final_score: activeBreach ? 0 : debateFinal,
             winner_code: winner,
-            ai_feedback: { vi: turnFeedback, en: turnFeedback },
+            ai_feedback: {
+              vi: activeBreach ? `${activeBreach.reasonVi} | ${turnFeedback}` : turnFeedback,
+              en: turnFeedback,
+              sandbag_flag: activeBreach ? 'SANDBAG_DETECTED' : null,
+            },
             live_status: 'FINISHED',
           })
           .eq('id', matchRecord.id)
@@ -805,7 +920,9 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           .single();
 
         if (finalMatch) setMatchRecord(finalMatch);
-        await syncSpeakIdBadgeToProfile(debateFinal);
+        if (!activeBreach) {
+          await syncSpeakIdBadgeToProfile(debateFinal);
+        }
         setPhase('RESULT');
         return;
       }
@@ -840,16 +957,33 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           : p1Final
         : p1Final;
 
+      // Kiểm tra Anti-Sandbagging ngay khi chốt lượt nói
+      const breachCurr = await evaluateAndEnforceAntiSandbagging({
+        playerCode: currentSlot === 'P1' ? matchRecord.player1_code : matchRecord.player2_code,
+        playerName: currentSlot === 'P1' ? matchRecord.player1_name : matchRecord.player2_name,
+        declaredBracket,
+        overallScore: currentSlot === 'P1' ? p1Final : p2Final,
+        rubrics: parsedRubrics,
+      });
+
+      if (breachCurr) {
+        setSandbagAlert(breachCurr);
+      }
+
       const { data: doneMatch } = await supabase
         .from('matches')
         .update({
           ...(currentSlot === 'P1'
             ? { player1_score: turnScore, player1_audio_url: publicAudioUrl }
             : { player2_score: turnScore, player2_audio_url: publicAudioUrl }),
-          team_bonus_score: teamBonus,
-          final_score: overallFinal,
-          winner_code: matchRecord.player1_code,
-          ai_feedback: { vi: turnFeedback, en: turnFeedback },
+          team_bonus_score: breachCurr ? 0 : teamBonus,
+          final_score: breachCurr ? 0 : overallFinal,
+          winner_code: breachCurr ? 'DISQUALIFIED_SANDBAG' : matchRecord.player1_code,
+          ai_feedback: {
+            vi: breachCurr ? `${breachCurr.reasonVi} | ${turnFeedback}` : turnFeedback,
+            en: turnFeedback,
+            sandbag_flag: breachCurr ? 'SANDBAG_DETECTED' : null,
+          },
           live_status: 'FINISHED',
         })
         .eq('id', matchRecord.id)
@@ -857,7 +991,9 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         .single();
 
       if (doneMatch) setMatchRecord(doneMatch);
-      await syncSpeakIdBadgeToProfile(overallFinal);
+      if (!breachCurr) {
+        await syncSpeakIdBadgeToProfile(overallFinal);
+      }
       setPhase('RESULT');
     } catch (err: any) {
       const msg =
@@ -872,6 +1008,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const handlePlayAgainSameMode = () => {
     setMatchRecord(null);
     setLatestEvalDetail(null);
+    setSandbagAlert(null);
     setDebateStepIdx(0);
     setDebateRoundsData({});
     setPairTurnSlot('P1');
@@ -897,7 +1034,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   return (
     <View style={styles.container}>
       <View style={styles.innerMax}>
-        {/* TOP STAGE HEADER */}
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={onBack}>
             <Text style={styles.backText}>← {isVi ? 'TRANG CHỦ' : 'HOME'}</Text>
@@ -917,7 +1053,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           </View>
         </View>
 
-        {/* STEP PROGRESS BAR */}
         <View style={styles.stepperRow}>
           {[
             { step: 1, label: isVi ? '1. Check-in' : '1. Check-in' },
@@ -958,9 +1093,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         ) : null}
 
         <ScrollView contentContainerStyle={{ paddingBottom: 50 }}>
-          {/* =================================================================
-              GIAI ĐOẠN 1: CHECK-IN & CẤU HÌNH PHÒNG THI
-             ================================================================= */}
           {phase === 'CHECKIN' && (
             <View style={styles.card}>
               <Text style={styles.cardEyebrow}>
@@ -973,7 +1105,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               </Text>
               <Text style={styles.cardSub}>{t.prep_lock_notice}</Text>
 
-              {/* Banner hiển thị đề đang được Giảng viên phát sóng trực tiếp cho toàn lớp */}
               {liveBroadcastPrompt && (
                 <View style={styles.livePromptBanner}>
                   <View style={styles.livePromptHeader}>
@@ -990,7 +1121,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               )}
 
-              {/* Chọn cấp độ CEFR nhanh (khóa tự động theo đề GV nếu đang phát sóng chung) */}
               <View style={{ marginTop: 6 }}>
                 <Text style={styles.fieldLabel}>
                   {isVi ? 'Cấp độ kiểm định CEFR:' : 'Target CEFR Level:'}
@@ -1016,7 +1146,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               </View>
 
-              {/* KHU VỰC DÀNH RIÊNG CHO GIẢNG VIÊN: CHỈ HIỂN THỊ KHI ĐĂNG NHẬP QUYỀN INSTRUCTOR */}
               {isInstructor && (
                 <View style={styles.instructorControlBox}>
                   <Text style={styles.fieldLabel}>
@@ -1153,9 +1282,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             </View>
           )}
 
-          {/* =================================================================
-              GIAI ĐON 2 & 3: MỞ KHÓA ĐỀ BÀI, ĐẾM NGƯỢC & THU ÂM
-             ================================================================= */}
           {(phase === 'PREP_LOCKED' || phase === 'RECORDING') && matchRecord && (
             <View style={styles.card}>
               <View style={styles.stageMetaRow}>
@@ -1230,9 +1356,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             </View>
           )}
 
-          {/* =================================================================
-              GIAI ĐOẠN 4: AI ĐANG CHẤM ĐIỂM & KIỂM ĐỊNH ÂM VỊ IPA
-             ================================================================= */}
           {phase === 'GRADING' && (
             <View style={[styles.card, { alignItems: 'center', paddingVertical: 36 }]}>
               <ActivityIndicator size="large" color="#10B981" style={{ marginBottom: 16 }} />
@@ -1241,25 +1364,31 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               </Text>
               <Text style={styles.gradingSub}>
                 {isVi
-                  ? 'Đang gỡ băng Whisper, kiểm định âm vị IPA bằng Gemini Multimodal và tính điểm CEFR...'
-                  : 'Transcribing speech, auditing IPA phonemes with Gemini Multimodal, and scoring CEFR rubrics...'}
+                  ? 'Đang gỡ băng Whisper, kiểm định âm vị IPA bằng Gemini Multimodal và đối soát chống vượt trần bảng đấu...'
+                  : 'Transcribing speech, auditing IPA phonemes with Gemini Multimodal, and checking Anti-Sandbagging rules...'}
               </Text>
             </View>
           )}
 
-          {/* =================================================================
-              GIAI ĐOẠN 5: PHIẾU ĐIỂM CHI TIẾT & PHÂN TÍCH ÂM VỊ IPA (GEMINI)
-             ================================================================= */}
           {phase === 'RESULT' && matchRecord && (
-            <View style={[styles.card, { borderColor: 'rgba(16,185,129,0.45)' }]}>
+            <View style={[styles.card, { borderColor: sandbagAlert ? '#F43F5E' : 'rgba(16,185,129,0.45)' }]}>
+              {/* BANNER CẢNH BÁO ANTI-SANDBAGGING NẾU PHÁT HIỆN VƯỢT TRẦN BẢNG ĐẤU */}
+              {sandbagAlert && (
+                <View style={styles.sandbagBanner}>
+                  <Text style={styles.sandbagTitle}>
+                    ⚠️ SANDBAG_DETECTED • TỰ ĐỘNG ĐÔN HẠNG ({sandbagAlert.declaredCefr} ➔ {sandbagAlert.promotedCefr})
+                  </Text>
+                  <Text style={styles.sandbagDesc}>{sandbagAlert.reasonVi}</Text>
+                </View>
+              )}
+
               <Text style={styles.resultEyebrow}>
                 🏆 {isVi ? 'PHIẾU ĐIỂM KIỂM ĐỊNH CHÍNH THỨC' : 'OFFICIAL VERIFIED SCORECARD'}
               </Text>
-              <Text style={styles.finalScoreText}>
-                {matchRecord.final_score || matchRecord.player1_score} / 100
+              <Text style={[styles.finalScoreText, sandbagAlert && { color: '#F43F5E' }]}>
+                {sandbagAlert ? '0 (VÔ HIỆU HÓA BẢNG THẤP)' : `${matchRecord.final_score || matchRecord.player1_score} / 100`}
               </Text>
 
-              {/* Điểm từng thí sinh */}
               <View style={styles.scoreSplitRow}>
                 <View style={styles.splitCell}>
                   <Text style={styles.splitName}>{matchRecord.player1_name}</Text>
@@ -1273,7 +1402,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 )}
               </View>
 
-              {/* Bản gỡ băng nguyên văn (Transcript) */}
               {latestEvalDetail?.transcript ? (
                 <View style={styles.transcriptBox}>
                   <Text style={styles.blockLabel}>
@@ -1283,7 +1411,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               ) : null}
 
-              {/* Nghe lại bản thu âm */}
               {latestEvalDetail?.audioUrl && Platform.OS === 'web' ? (
                 <View style={styles.audioReplayBox}>
                   <Text style={styles.blockLabel}>
@@ -1294,7 +1421,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               ) : null}
 
-              {/* THẺ PHÂN TÍCH ÂM VỊ IPA TỪ GEMINI MULTIMODAL */}
               {latestEvalDetail?.phonemeAnalysis && (
                 <View style={styles.ipaCard}>
                   <View style={styles.ipaHeaderRow}>
@@ -1331,7 +1457,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               )}
 
-              {/* BIỂU ĐỒ 6 TIÊU CHÍ RUBRICS */}
               {rubricItems.length > 0 && (
                 <View style={styles.rubricSection}>
                   <Text style={styles.blockLabel}>
@@ -1358,7 +1483,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               )}
 
-              {/* Nhận xét tổng hợp của AI */}
               {matchRecord.ai_feedback?.vi ? (
                 <View style={styles.feedbackBox}>
                   <Text style={styles.blockLabel}>
@@ -1466,6 +1590,17 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   alertText: { color: '#E0F2FE', fontSize: 12, fontWeight: '700', textAlign: 'center' },
+
+  sandbagBanner: {
+    backgroundColor: 'rgba(244,63,94,0.16)',
+    borderWidth: 1.5,
+    borderColor: '#F43F5E',
+    borderRadius: 12,
+    padding: 14,
+    gap: 6,
+  },
+  sandbagTitle: { color: '#FDA4AF', fontSize: 13, fontWeight: '900' },
+  sandbagDesc: { color: '#FECDD3', fontSize: 12, lineHeight: 18 },
 
   instructorControlBox: {
     backgroundColor: 'rgba(245,158,11,0.08)',
@@ -1604,7 +1739,7 @@ const styles = StyleSheet.create({
   gradingSub: { color: '#94A3B8', fontSize: 12.5, textAlign: 'center', maxWidth: 480, lineHeight: 19 },
 
   resultEyebrow: { color: '#10B981', fontSize: 11, fontWeight: '800', textAlign: 'center' },
-  finalScoreText: { color: '#10B981', fontSize: 36, fontWeight: '900', textAlign: 'center' },
+  finalScoreText: { color: '#10B981', fontSize: 30, fontWeight: '900', textAlign: 'center' },
   scoreSplitRow: { flexDirection: 'row', gap: 12 },
   splitCell: {
     flex: 1,
