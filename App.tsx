@@ -288,7 +288,11 @@ export default function App() {
         )}
 
         {activeRoute === 'LIVESTREAM' && selectedLiveMatch && (
-          <LiveSpectatorModal match={selectedLiveMatch} onClose={() => setActiveRoute('HUB')} />
+          <LiveSpectatorModal
+            lang={appLang}
+            match={selectedLiveMatch}
+            onClose={() => setActiveRoute('HUB')}
+          />
         )}
 
         {activeRoute === 'CEFR_TEST' && (

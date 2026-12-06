@@ -11,8 +11,10 @@ import {
 } from 'react-native';
 import { supabase } from '../../utils/supabase';
 import { LiveMatchItem } from '../tournament-core/ArenaHubScreen';
+import { AppLang } from '../i18n/translations';
 
 interface Props {
+  lang?: AppLang;
   match: LiveMatchItem;
   onClose: () => void;
 }
@@ -35,7 +37,9 @@ function convertToYouTubeEmbed(url?: string): string | null {
   return match && match[1] ? `https://www.youtube.com/embed/${match[1]}?autoplay=1&mute=1` : null;
 }
 
-export default function LiveSpectatorModal({ match, onClose }: Props) {
+export default function LiveSpectatorModal({ lang = 'vi', match, onClose }: Props) {
+  const isVi = lang === 'vi';
+
   const [liveData, setLiveData] = useState<any>(match);
   const [hasVoted, setHasVoted] = useState<'P1' | 'P2' | null>(null);
   const [voting, setVoting] = useState<boolean>(false);
@@ -62,7 +66,6 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
 
     fetchLatestMatch();
 
-    // Kiểm tra xem khán giả này đã bình chọn cho trận này chưa
     const fp = getVoterFingerprint();
     supabase
       .from('match_votes')
@@ -74,7 +77,6 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
         if (data?.voted_for) setHasVoted(data.voted_for as 'P1' | 'P2');
       });
 
-    // Lắng nghe thay đổi điểm số, audio lượt nói và số phiếu bình chọn theo thời gian thực
     const channel = supabase
       .channel(`spectator-match-${match.id}`)
       .on(
@@ -106,12 +108,15 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
       ]);
 
       if (error) {
-        setVoteNotice('⚠️ Thiết bị của bạn đã bình chọn cho trận đấu này rồi.');
+        setVoteNotice(
+          isVi
+            ? '⚠️ Thiết bị của bạn đã bình chọn cho trận đấu này rồi.'
+            : '⚠️ This device has already cast a vote for this match.'
+        );
         setHasVoted(side);
         return;
       }
 
-      // Lấy số phiếu mới nhất từ server trước khi cộng dồn để tránh ghi đè khi nhiều khán giả bấm cùng lúc
       const { data: latestRow } = await supabase
         .from('matches')
         .select('audience_votes_p1, audience_votes_p2')
@@ -134,7 +139,11 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
         audience_votes_p2: nextP2,
       }));
       setHasVoted(side);
-      setVoteNotice('✅ Đã ghi nhận phiếu bình chọn của bạn!');
+      setVoteNotice(
+        isVi
+          ? '✅ Đã ghi nhận phiếu bình chọn của bạn!'
+          : '✅ Your audience vote has been recorded!'
+      );
     } finally {
       setVoting(false);
     }
@@ -147,12 +156,16 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
   const p1Pct = rawTotal === 0 ? 50 : Math.round((votesP1 / rawTotal) * 100);
   const p2Pct = rawTotal === 0 ? 50 : 100 - p1Pct;
 
+  const feedbackText = isVi
+    ? liveData.ai_feedback?.vi
+    : liveData.ai_feedback?.en || liveData.ai_feedback?.vi;
+
   return (
     <View style={styles.container}>
       <View style={styles.innerMax}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={onClose}>
-            <Text style={styles.backText}>← SẢNH GIẢI ĐẤU</Text>
+            <Text style={styles.backText}>{isVi ? '← SẢNH GIẢI ĐẤU' : '← ARENA HUB'}</Text>
           </TouchableOpacity>
           <Text style={styles.liveTitle}>
             🔴 LIVESTREAM • {liveData.mode} ({liveData.cefr_level})
@@ -167,7 +180,6 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
         </View>
 
         <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
-          {/* NHÚNG VIDEO SÂN KHẤU NẾU BAN TỔ CHỨC GẮN LINK YOUTUBE LIVE */}
           {embedUrl && Platform.OS === 'web' && (
             <View style={styles.videoWrapper}>
               {React.createElement('iframe', {
@@ -179,25 +191,32 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
             </View>
           )}
 
-          {/* ĐỀ BÀI / KIẾN NGHỊ TRANH BIỆN ĐANG THI ĐẤU */}
           <View style={styles.promptCard}>
-            <Text style={styles.promptLabel}>📌 CHỦ ĐỀ / KIẾN NGHỊ TRẬN ĐẤU:</Text>
+            <Text style={styles.promptLabel}>
+              {isVi ? '📌 CHỦ ĐỀ / KIẾN NGHỊ TRẬN ĐẤU:' : '📌 MATCH TOPIC / DEBATE MOTION:'}
+            </Text>
             <Text style={styles.promptText}>
               {liveData.prompt_data?.motion_en ||
                 liveData.prompt_data?.prompt_en ||
-                'Đang cập nhật đề bài trực tiếp...'}
+                (isVi ? 'Đang cập nhật đề bài trực tiếp...' : 'Loading live match prompt...')}
             </Text>
           </View>
 
-          {/* BẢNG ĐIỂM ĐỐI ĐẦU THỜI GIAN THỰC */}
           <View style={styles.versusRow}>
             <View style={[styles.playerCard, { borderColor: '#38BDF8' }]}>
               <Text style={styles.sideTag}>
-                {liveData.mode === 'DEBATE' ? 'PHE ỦNG HỘ (PRO)' : 'THÍ SINH 1'}
+                {liveData.mode === 'DEBATE'
+                  ? isVi
+                    ? 'PHE ỦNG HỘ (PRO)'
+                    : 'PROPOSITION (PRO)'
+                  : isVi
+                  ? 'THÍ SINH 1'
+                  : 'COMPETITOR 1'}
               </Text>
               <Text style={styles.playerName}>{liveData.player1_name}</Text>
               <Text style={[styles.playerScore, { color: '#38BDF8' }]}>
-                {liveData.player1_score || 0}đ
+                {liveData.player1_score || 0}
+                {isVi ? 'đ' : ' pts'}
               </Text>
               {liveData.player1_audio_url && Platform.OS === 'web' ? (
                 <View style={{ width: '100%', marginTop: 8 }}>
@@ -213,11 +232,18 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
             {liveData.player2_name ? (
               <View style={[styles.playerCard, { borderColor: '#A78BFA' }]}>
                 <Text style={[styles.sideTag, { color: '#A78BFA' }]}>
-                  {liveData.mode === 'DEBATE' ? 'PHE PHẢN ĐỐI (CON)' : 'THÍ SINH 2'}
+                  {liveData.mode === 'DEBATE'
+                    ? isVi
+                      ? 'PHE PHẢN ĐỐI (CON)'
+                      : 'OPPOSITION (CON)'
+                    : isVi
+                    ? 'THÍ SINH 2'
+                    : 'COMPETITOR 2'}
                 </Text>
                 <Text style={styles.playerName}>{liveData.player2_name}</Text>
                 <Text style={[styles.playerScore, { color: '#A78BFA' }]}>
-                  {liveData.player2_score || 0}đ
+                  {liveData.player2_score || 0}
+                  {isVi ? 'đ' : ' pts'}
                 </Text>
                 {liveData.player2_audio_url && Platform.OS === 'web' ? (
                   <View style={{ width: '100%', marginTop: 8 }}>
@@ -232,20 +258,23 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
             ) : null}
           </View>
 
-          {/* KHUNG BÌNH CHỌN KHÁN GIẢ (CHỐNG BOT 1 THIẾT BỊ / 1 PHIẾU) */}
           {liveData.player2_name && (
             <View style={styles.voteBox}>
-              <Text style={styles.voteTitle}>👏 BÌNH CHỌN KHÁN GIẢ TRỰC TIẾP (1 PHIẾU / KHÁN GIẢ)</Text>
+              <Text style={styles.voteTitle}>
+                {isVi
+                  ? '👏 BÌNH CHỌN KHÁN GIẢ TRỰC TIẾP (1 PHIẾU / KHÁN GIẢ)'
+                  : '👏 LIVE AUDIENCE VOTING (1 VOTE / SPECTATOR)'}
+              </Text>
               <View style={styles.progressTrack}>
                 <View style={[styles.progressFillP1, { width: `${p1Pct}%` }]} />
                 <View style={[styles.progressFillP2, { width: `${p2Pct}%` }]} />
               </View>
               <View style={styles.voteCountRow}>
                 <Text style={{ color: '#38BDF8', fontSize: 11, fontWeight: '800' }}>
-                  {liveData.player1_name}: {votesP1} phiếu ({p1Pct}%)
+                  {liveData.player1_name}: {votesP1} {isVi ? 'phiếu' : 'votes'} ({p1Pct}%)
                 </Text>
                 <Text style={{ color: '#A78BFA', fontSize: 11, fontWeight: '800' }}>
-                  {liveData.player2_name}: {votesP2} phiếu ({p2Pct}%)
+                  {liveData.player2_name}: {votesP2} {isVi ? 'phiếu' : 'votes'} ({p2Pct}%)
                 </Text>
               </View>
 
@@ -256,7 +285,13 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
                   onPress={() => handleVote('P1')}
                 >
                   <Text style={styles.voteBtnText}>
-                    {hasVoted === 'P1' ? '✅ ĐÃ CHỌN P1' : `👏 CỔ VŨ ${liveData.player1_name}`}
+                    {hasVoted === 'P1'
+                      ? isVi
+                        ? '✅ ĐÃ CHỌN P1'
+                        : '✅ VOTED P1'
+                      : isVi
+                      ? `👏 CỔ VŨ ${liveData.player1_name}`
+                      : `👏 CHEER ${liveData.player1_name}`}
                   </Text>
                 </TouchableOpacity>
 
@@ -266,7 +301,13 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
                   onPress={() => handleVote('P2')}
                 >
                   <Text style={styles.voteBtnText}>
-                    {hasVoted === 'P2' ? '✅ ĐÃ CHỌN P2' : `🔥 CỔ VŨ ${liveData.player2_name}`}
+                    {hasVoted === 'P2'
+                      ? isVi
+                        ? '✅ ĐÃ CHỌN P2'
+                        : '✅ VOTED P2'
+                      : isVi
+                      ? `🔥 CỔ VŨ ${liveData.player2_name}`
+                      : `🔥 CHEER ${liveData.player2_name}`}
                   </Text>
                 </TouchableOpacity>
               </View>
@@ -274,11 +315,14 @@ export default function LiveSpectatorModal({ match, onClose }: Props) {
             </View>
           )}
 
-          {/* NHẬN XÉT AI & DIỄN BIẾN TRẬN ĐẤU */}
-          {liveData.ai_feedback?.vi ? (
+          {feedbackText ? (
             <View style={styles.feedbackCard}>
-              <Text style={styles.feedbackHeader}>🤖 NHẬN XÉT TỪ HỘI ĐỒNG GIÁM KHẢO AI:</Text>
-              <Text style={styles.feedbackBody}>{liveData.ai_feedback.vi}</Text>
+              <Text style={styles.feedbackHeader}>
+                {isVi
+                  ? '🤖 NHẬN XÉT TỪ HỘI ĐỒNG GIÁM KHẢO AI:'
+                  : '🤖 AI EXAMINER BOARD FEEDBACK:'}
+              </Text>
+              <Text style={styles.feedbackBody}>{feedbackText}</Text>
             </View>
           ) : null}
         </ScrollView>
