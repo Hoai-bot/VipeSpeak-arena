@@ -64,64 +64,90 @@ export interface LiveMatchItem {
 
 interface PricingPackage {
   key: 'TRIAL' | 'CLUB' | 'PRO' | 'CENTER';
-  badge: string;
+  badgeVi: string;
+  badgeEn: string;
   nameVi: string;
   nameEn: string;
   baseFeeVnd: number;
   commissionPercent: number;
-  ipaQuotaLabel: string;
+  ipaQuotaLabelVi: string;
+  ipaQuotaLabelEn: string;
   featuresVi: string[];
+  featuresEn: string[];
   accentColor: string;
 }
 
 const ARENA_PACKAGES: PricingPackage[] = [
   {
     key: 'TRIAL',
-    badge: '🆓 DÙNG THỬ NỘI BỘ',
+    badgeVi: '🆓 DÙNG THỬ NỘI BỘ',
+    badgeEn: '🆓 INTERNAL TRIAL',
     nameVi: 'Gói Lớp Học Thử Nghiệm',
     nameEn: 'Trial Classroom',
     baseFeeVnd: 0,
     commissionPercent: 0,
-    ipaQuotaLabel: '10 lượt AI IPA',
+    ipaQuotaLabelVi: '10 lượt AI IPA',
+    ipaQuotaLabelEn: '10 AI IPA Audits',
     featuresVi: ['Mở 1 phòng thi nội bộ', 'Đầy đủ 4 chế độ SOLO/RELAY/ROLEPLAY/DEBATE'],
+    featuresEn: ['1 internal classroom arena', 'Full SOLO/RELAY/ROLEPLAY/DEBATE modes'],
     accentColor: '#94A3B8',
   },
   {
     key: 'CLUB',
-    badge: '🥉 GÓI GIẢI LẺ CLUB',
+    badgeVi: '🥉 GÓI GIẢI LẺ CLUB',
+    badgeEn: '🥉 CLUB SINGLE EVENT',
     nameVi: 'Gói CLB / Sự Kiện Lẻ',
     nameEn: 'Club Single Event',
     baseFeeVnd: 199000,
     commissionPercent: 6,
-    ipaQuotaLabel: 'Tặng 30 lượt IPA',
+    ipaQuotaLabelVi: 'Tặng 30 lượt IPA',
+    ipaQuotaLabelEn: '+30 IPA Audits Included',
     featuresVi: ['Tối đa 50 thí sinh / giải', 'Mở full Phòng Audio VAR Giảng Viên', 'Tự động đối soát lệ phí VietQR'],
+    featuresEn: ['Up to 50 participants / event', 'Full Instructor Audio VAR Room', 'Automated VietQR fee reconciliation'],
     accentColor: '#38BDF8',
   },
   {
     key: 'PRO',
-    badge: '🥈 GÓI MỞ RỘNG PRO',
+    badgeVi: '🥈 GÓI MỞ RỘNG PRO',
+    badgeEn: '🥈 PRO CHAMPIONSHIP',
     nameVi: 'Gói Giải Đấu Quy Mô Lớn',
     nameEn: 'Pro Championship',
     baseFeeVnd: 399000,
     commissionPercent: 5,
-    ipaQuotaLabel: 'Tặng 100 lượt IPA',
+    ipaQuotaLabelVi: 'Tặng 100 lượt IPA',
+    ipaQuotaLabelEn: '+100 IPA Audits Included',
     featuresVi: ['Không giới hạn thí sinh', 'Full Audio VAR + Livestream đa sân', 'Lưu trữ toàn bộ Audio Replay'],
+    featuresEn: ['Unlimited participants', 'Full Audio VAR + Multi-stage Livestream', 'Complete Audio Replay archive'],
     accentColor: '#A78BFA',
   },
   {
     key: 'CENTER',
-    badge: '🥇 TRUNG TÂM / KHOA THÁNG',
+    badgeVi: '🥇 TRUNG TÂM / KHOA THÁNG',
+    badgeEn: '🥇 CENTER MONTHLY SAAS',
     nameVi: 'Gói Trung Tâm Anh Ngữ',
     nameEn: 'Center Monthly SaaS',
     baseFeeVnd: 790000,
     commissionPercent: 4,
-    ipaQuotaLabel: 'Tặng 500 lượt IPA/tháng',
+    ipaQuotaLabelVi: 'Tặng 500 lượt IPA/tháng',
+    ipaQuotaLabelEn: '+500 IPA Audits / Month',
     featuresVi: ['Tổ chức thi & xếp lớp CEFR không giới hạn 30 ngày', 'Cấp chứng nhận QR mang thương hiệu đơn vị'],
+    featuresEn: ['Unlimited CEFR placement & tournaments for 30 days', 'Custom QR benchmark reports for your institution'],
     accentColor: '#10B981',
   },
 ];
 
+function mapScoreToCefrTier(score: number): string {
+  if (score >= 92) return 'C2';
+  if (score >= 82) return 'C1';
+  if (score >= 70) return 'B2';
+  if (score >= 56) return 'B1';
+  if (score >= 40) return 'A2';
+  return 'A1';
+}
+
 interface Props {
+  lang?: AppLang;
+  onChangeLang?: (newLang: AppLang) => void;
   initialTab?: 'TOURNAMENTS' | 'AUDIO_VAR';
   onNavigateCefrTest: () => void;
   onNavigateProfile: () => void;
@@ -130,15 +156,28 @@ interface Props {
 }
 
 export default function ArenaHubScreen({
+  lang: externalLang,
+  onChangeLang,
   initialTab = 'TOURNAMENTS',
   onNavigateCefrTest,
   onNavigateProfile,
   onEnterMatchStage,
   onWatchLivestream,
 }: Props) {
-  const [lang, setLang] = useState<AppLang>('vi');
+  const [internalLang, setInternalLang] = useState<AppLang>(externalLang || 'vi');
+  const lang = externalLang ?? internalLang;
   const t = ARENA_TRANSLATIONS[lang];
   const isVi = lang === 'vi';
+
+  const handleToggleLanguage = () => {
+    const nextLang: AppLang = lang === 'vi' ? 'en' : 'vi';
+    setInternalLang(nextLang);
+    if (onChangeLang) onChangeLang(nextLang);
+  };
+
+  useEffect(() => {
+    if (externalLang) setInternalLang(externalLang);
+  }, [externalLang]);
 
   const [hubTab, setHubTab] = useState<'TOURNAMENTS' | 'AUDIO_VAR'>(initialTab);
   const [tournaments, setTournaments] = useState<TournamentItem[]>([]);
@@ -147,23 +186,19 @@ export default function ArenaHubScreen({
   const [leaderboard, setLeaderboard] = useState<any[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  // State xác thực Giảng viên (INSTRUCTOR)
   const [instructorUser, setInstructorUser] = useState<{ email: string; name: string } | null>(null);
   const [authEmail, setAuthEmail] = useState<string>('icdalat@gmail.com');
   const [authPassword, setAuthPassword] = useState<string>('');
   const [authLoading, setAuthLoading] = useState<boolean>(false);
   const [authError, setAuthError] = useState<string>('');
 
-  // Bộ lọc đa chiều
   const [filterVenue, setFilterVenue] = useState<'ALL' | 'ONLINE' | 'OFFLINE'>('ALL');
   const [filterMode, setFilterMode] = useState<'ALL' | 'SOLO' | 'RELAY' | 'ROLEPLAY' | 'DEBATE'>('ALL');
   const [filterCefr, setFilterCefr] = useState<string>('ALL');
 
-  // Panel đối soát thu phí của Đơn vị tổ chức
   const [selectedBillingTourney, setSelectedBillingTourney] = useState<TournamentItem | null>(null);
   const [billingStats, setBillingStats] = useState<{ count: number; gross: number; platformCut: number; net: number } | null>(null);
 
-  // Modal / Form Tạo Giải Đấu & Thanh Toán VietQR
   const [showCreateModal, setShowCreateModal] = useState<boolean>(false);
   const [selectedPkgKey, setSelectedPkgKey] = useState<PricingPackage['key']>('CLUB');
   const [newTitleVi, setNewTitleVi] = useState<string>('');
@@ -177,7 +212,6 @@ export default function ArenaHubScreen({
   const [isCreatingTourney, setIsCreatingTourney] = useState<boolean>(false);
   const [hubStatusMsg, setHubStatusMsg] = useState<string>('');
 
-  // Thông tin hóa đơn VietQR vừa khởi tạo thành công
   const [createdInvoice, setCreatedInvoice] = useState<{
     partnerId: string;
     tourneyTitle: string;
@@ -188,7 +222,6 @@ export default function ArenaHubScreen({
     commissionPercent: number;
   } | null>(null);
 
-  // State Phòng Thẩm Định Giảng Viên (Audio VAR)
   const [varScoreInputs, setVarScoreInputs] = useState<Record<string, { p1: string; p2: string }>>({});
   const [savingVarId, setSavingVarId] = useState<string | null>(null);
   const [varSearchQuery, setVarSearchQuery] = useState<string>('');
@@ -230,7 +263,7 @@ export default function ArenaHubScreen({
     if (prof?.role === 'INSTRUCTOR' || metaRole === 'INSTRUCTOR') {
       setInstructorUser({
         email: user.email || 'icdalat@gmail.com',
-        name: prof?.full_name || 'Giảng viên Quản trị',
+        name: prof?.full_name || 'Instructor Admin',
       });
     }
   };
@@ -239,7 +272,11 @@ export default function ArenaHubScreen({
     if (!supabase) return;
     const cleanEmail = authEmail.trim().toLowerCase();
     if (!cleanEmail || !authPassword) {
-      setAuthError('⚠️ Vui lòng nhập đầy đủ Email Giảng viên và Mật khẩu.');
+      setAuthError(
+        isVi
+          ? '⚠️ Vui lòng nhập đầy đủ Email Giảng viên và Mật khẩu.'
+          : '⚠️ Please enter both Instructor Email and Password.'
+      );
       return;
     }
 
@@ -251,7 +288,7 @@ export default function ArenaHubScreen({
         password: authPassword,
       });
       if (error || !data.user) {
-        throw new Error(error?.message || 'Sai email hoặc mật khẩu đăng nhập.');
+        throw new Error(error?.message || (isVi ? 'Sai email hoặc mật khẩu đăng nhập.' : 'Invalid email or password.'));
       }
 
       const { data: prof } = await supabase
@@ -263,17 +300,25 @@ export default function ArenaHubScreen({
       const metaRole = data.user.user_metadata?.role || data.user.app_metadata?.role;
       if (prof?.role !== 'INSTRUCTOR' && metaRole !== 'INSTRUCTOR') {
         await supabase.auth.signOut();
-        throw new Error('⛔ Tài khoản này chưa được cấp quyền Giảng viên (INSTRUCTOR).');
+        throw new Error(
+          isVi
+            ? '⛔ Tài khoản này chưa được cấp quyền Giảng viên (INSTRUCTOR).'
+            : '⛔ This account does not have INSTRUCTOR privileges.'
+        );
       }
 
       setInstructorUser({
         email: data.user.email || cleanEmail,
-        name: prof?.full_name || 'Giảng viên Quản trị',
+        name: prof?.full_name || 'Instructor Admin',
       });
       setAuthPassword('');
-      setHubStatusMsg(`✅ Chào mừng Giảng viên ${prof?.full_name || cleanEmail} đã đăng nhập Cổng Quản Trị!`);
+      setHubStatusMsg(
+        isVi
+          ? `✅ Chào mừng Giảng viên ${prof?.full_name || cleanEmail} đã đăng nhập Cổng Quản Trị!`
+          : `✅ Welcome ${prof?.full_name || cleanEmail} to the Instructor Portal!`
+      );
     } catch (err: any) {
-      setAuthError(err?.message || 'Lỗi xác thực giảng viên.');
+      setAuthError(err?.message || (isVi ? 'Lỗi xác thực giảng viên.' : 'Instructor authentication failed.'));
     } finally {
       setAuthLoading(false);
     }
@@ -283,7 +328,11 @@ export default function ArenaHubScreen({
     if (supabase) await supabase.auth.signOut();
     setInstructorUser(null);
     setShowCreateModal(false);
-    setHubStatusMsg('🔒 Đã đăng xuất khỏi Cổng Quản Trị Giảng Viên.');
+    setHubStatusMsg(
+      isVi
+        ? '🔒 Đã đăng xuất khỏi Cổng Quản Trị Giảng Viên.'
+        : '🔒 Signed out of the Instructor Portal.'
+    );
   };
 
   const fetchMatchesRealtime = async () => {
@@ -346,11 +395,14 @@ export default function ArenaHubScreen({
 
   const selectedPackage = ARENA_PACKAGES.find((p) => p.key === selectedPkgKey) || ARENA_PACKAGES[1];
 
-  // Khởi tạo giải đấu + Sinh mã thanh toán VietQR tự động về tài khoản công ty
   const handleCreateTournamentWithVietQR = async () => {
     if (!instructorUser) {
       setHubTab('AUDIO_VAR');
-      setHubStatusMsg('🔒 Vui lòng đăng nhập tài khoản Giảng viên (INSTRUCTOR) để mở giải đấu.');
+      setHubStatusMsg(
+        isVi
+          ? '🔒 Vui lòng đăng nhập tài khoản Giảng viên (INSTRUCTOR) để mở giải đấu.'
+          : '🔒 Please sign in as an INSTRUCTOR to launch a tournament.'
+      );
       return;
     }
     if (!newTitleVi.trim() || !newOrganizer.trim()) {
@@ -413,7 +465,7 @@ export default function ArenaHubScreen({
           setCreatedInvoice({
             partnerId: partnerCode,
             tourneyTitle: cleanTitle,
-            pkgName: selectedPackage.nameVi,
+            pkgName: isVi ? selectedPackage.nameVi : selectedPackage.nameEn,
             amountVnd: selectedPackage.baseFeeVnd,
             transferNote,
             qrUrl: vietQrImg,
@@ -430,16 +482,15 @@ export default function ArenaHubScreen({
         setNewTitleVi('');
       }
     } catch (err: any) {
-      setHubStatusMsg(`❌ ${err?.message || 'Lỗi tạo giải đấu'}`);
+      setHubStatusMsg(`❌ ${err?.message || (isVi ? 'Lỗi tạo giải đấu' : 'Failed to create tournament')}`);
     } finally {
       setIsCreatingTourney(false);
     }
   };
 
-  // Đồng bộ điểm thẩm định VAR lên hồ sơ SPEAK-ID (profiles) của thí sinh
   const syncVarVerifiedProfile = async (studentCode: string | undefined, verifiedScore: number) => {
     if (!supabase || !studentCode) return;
-    const cleanCode = String(studentCode).trim().toUpperCase();
+    const cleanCode = String(studentCode).trim().toUpperCase().replace(/^SPEAK-/, '');
     if (!cleanCode || cleanCode === 'PARTNER_B' || cleanCode === 'INSTRUCTOR') return;
 
     const { data: prof } = await supabase
@@ -450,14 +501,19 @@ export default function ArenaHubScreen({
 
     if (prof?.id) {
       const nextPeak = Math.max(Number(prof.peak_score || 0), verifiedScore);
+      const nextCefr = mapScoreToCefrTier(nextPeak);
       await supabase
         .from('profiles')
-        .update({ peak_score: nextPeak })
+        .update({
+          peak_score: nextPeak,
+          cefr_level: nextCefr,
+          current_cefr: nextCefr,
+          badge_title: `${nextCefr} VAR Verified Speaker`,
+        })
         .eq('id', prof.id);
     }
   };
 
-  // Giảng viên chốt điểm thẩm định Audio VAR
   const handleConfirmVarScore = async (match: LiveMatchItem) => {
     if (!supabase || !instructorUser) return;
     const draft = varScoreInputs[match.id];
@@ -465,7 +521,11 @@ export default function ArenaHubScreen({
     const p2Score = draft?.p2 !== undefined && draft.p2 !== '' ? Number(draft.p2) : Number(match.player2_score || 0);
 
     if (Number.isNaN(p1Score) || p1Score < 0 || p1Score > 100 || Number.isNaN(p2Score) || p2Score < 0 || p2Score > 100) {
-      setHubStatusMsg('⚠️ Điểm thẩm định VAR phải nằm trong khoảng 0 – 100.');
+      setHubStatusMsg(
+        isVi
+          ? '⚠️ Điểm thẩm định VAR phải nằm trong khoảng 0 – 100.'
+          : '⚠️ VAR score must be between 0 and 100.'
+      );
       return;
     }
 
@@ -521,34 +581,49 @@ export default function ArenaHubScreen({
           : `✅ Audio VAR verdict locked for ${match.player1_name} (${Math.round(newFinal)} pts)!`
       );
     } catch (err: any) {
-      setHubStatusMsg(`❌ ${err?.message || 'Lỗi lưu điểm VAR'}`);
+      setHubStatusMsg(`❌ ${err?.message || (isVi ? 'Lỗi lưu điểm VAR' : 'Error saving VAR score')}`);
     } finally {
       setSavingVarId(null);
     }
   };
 
-  // Xuất Bảng Điểm CSV chuẩn Excel (có UTF-8 BOM chống lỗi font tiếng Việt)
   const handleExportMatchesCsv = () => {
     if (filteredVarMatches.length === 0) {
       setHubStatusMsg(isVi ? '⚠️ Chưa có dữ liệu trận đấu để xuất file.' : '⚠️ No match data to export.');
       return;
     }
 
-    const headers = [
-      'STT',
-      'Ma_Phong',
-      'The_Thuc',
-      'Cap_Do_CEFR',
-      'Thi_Sinh_1',
-      'MSSV_1',
-      'Diem_P1',
-      'Thi_Sinh_2',
-      'MSSV_2',
-      'Diem_P2',
-      'Diem_Tong_Ket',
-      'Trang_Thai_VAR',
-      'Ngay_Thi',
-    ];
+    const headers = isVi
+      ? [
+          'STT',
+          'Ma_Phong',
+          'The_Thuc',
+          'Cap_Do_CEFR',
+          'Thi_Sinh_1',
+          'MSSV_1',
+          'Diem_P1',
+          'Thi_Sinh_2',
+          'MSSV_2',
+          'Diem_P2',
+          'Diem_Tong_Ket',
+          'Trang_Thai_VAR',
+          'Ngay_Thi',
+        ]
+      : [
+          'No',
+          'Room_Code',
+          'Mode',
+          'CEFR_Level',
+          'Player_1',
+          'Student_ID_1',
+          'P1_Score',
+          'Player_2',
+          'Student_ID_2',
+          'P2_Score',
+          'Final_Score',
+          'VAR_Status',
+          'Timestamp',
+        ];
 
     const escapeCsv = (val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`;
 
@@ -564,8 +639,8 @@ export default function ArenaHubScreen({
       m.player2_code || '',
       m.player2_score ?? '',
       m.final_score ?? m.player1_score ?? 0,
-      m.live_status === 'VAR_VERIFIED' ? 'DA_CHOT_VAR' : 'AI_CHAM_TU_DONG',
-      m.created_at ? new Date(m.created_at).toLocaleString('vi-VN') : '',
+      m.live_status === 'VAR_VERIFIED' ? (isVi ? 'DA_CHOT_VAR' : 'VAR_VERIFIED') : (isVi ? 'AI_CHAM_TU_DONG' : 'AI_GRADED'),
+      m.created_at ? new Date(m.created_at).toLocaleString(isVi ? 'vi-VN' : 'en-US') : '',
     ]);
 
     const csvContent =
@@ -576,7 +651,7 @@ export default function ArenaHubScreen({
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.setAttribute('download', `Bang_Diem_VipeSpeak_Arena_${new Date().toISOString().slice(0, 10)}.csv`);
+      link.setAttribute('download', `VipeSpeak_Arena_Gradebook_${new Date().toISOString().slice(0, 10)}.csv`);
       document.body.appendChild(link);
       link.click();
       document.body.removeChild(link);
@@ -585,7 +660,6 @@ export default function ArenaHubScreen({
     }
   };
 
-  // Tính toán đối soát doanh thu & hoa hồng % trên mỗi thí sinh từ Sổ cái bất biến
   const handleInspectBilling = async (tourney: TournamentItem) => {
     setSelectedBillingTourney(tourney);
     if (!supabase) return;
@@ -631,14 +705,13 @@ export default function ArenaHubScreen({
   return (
     <View style={styles.container}>
       <View style={styles.innerMax}>
-        {/* TOP NAVIGATION BAR */}
         <View style={styles.navbar}>
           <Text style={styles.brandTitle}>🏟️ {t.brand_title}</Text>
           <View style={styles.navActions}>
             {instructorUser ? (
               <TouchableOpacity style={styles.instructorBadgeBtn} onPress={handleInstructorLogout}>
                 <Text style={styles.instructorBadgeText}>
-                  🏫 {instructorUser.email} • Đăng xuất
+                  🏫 {instructorUser.email} • {isVi ? 'Đăng xuất' : 'Sign Out'}
                 </Text>
               </TouchableOpacity>
             ) : (
@@ -646,7 +719,9 @@ export default function ArenaHubScreen({
                 style={styles.instructorBadgeBtn}
                 onPress={() => setHubTab('AUDIO_VAR')}
               >
-                <Text style={styles.instructorBadgeText}>🏫 Đăng nhập Giảng viên</Text>
+                <Text style={styles.instructorBadgeText}>
+                  {isVi ? '🏫 Đăng nhập Giảng viên' : '🏫 Instructor Sign In'}
+                </Text>
               </TouchableOpacity>
             )}
             <TouchableOpacity style={styles.navBtn} onPress={onNavigateCefrTest}>
@@ -655,10 +730,7 @@ export default function ArenaHubScreen({
             <TouchableOpacity style={styles.navBtn} onPress={onNavigateProfile}>
               <Text style={styles.navBtnText}>{t.nav_profile}</Text>
             </TouchableOpacity>
-            <TouchableOpacity
-              style={styles.langToggleBtn}
-              onPress={() => setLang((prev) => (prev === 'vi' ? 'en' : 'vi'))}
-            >
+            <TouchableOpacity style={styles.langToggleBtn} onPress={handleToggleLanguage}>
               <Text style={styles.langToggleText}>🌐 {lang.toUpperCase()}</Text>
             </TouchableOpacity>
           </View>
@@ -671,7 +743,6 @@ export default function ArenaHubScreen({
         ) : null}
 
         <ScrollView contentContainerStyle={{ paddingBottom: 50 }}>
-          {/* HERO SECTION & NÚT MỞ GIẢI ĐẤU 3 PHÚT */}
           <View style={styles.heroCard}>
             <Text style={styles.heroBadge}>✨ {t.hero_badge}</Text>
             <Text style={styles.heroTitle}>{t.hero_title}</Text>
@@ -683,7 +754,11 @@ export default function ArenaHubScreen({
                 onPress={() => {
                   if (!instructorUser) {
                     setHubTab('AUDIO_VAR');
-                    setHubStatusMsg('🔒 Vui lòng đăng nhập Cổng Quản Trị Giảng Viên (INSTRUCTOR) để mở giải đấu.');
+                    setHubStatusMsg(
+                      isVi
+                        ? '🔒 Vui lòng đăng nhập Cổng Quản Trị Giảng Viên (INSTRUCTOR) để mở giải đấu.'
+                        : '🔒 Please sign in to the Instructor Portal to create a tournament.'
+                    );
                     return;
                   }
                   setCreatedInvoice(null);
@@ -707,12 +782,15 @@ export default function ArenaHubScreen({
             </View>
           </View>
 
-          {/* HÓA ĐƠN THANH TOÁN VIETQR TỰ ĐỘNG VỀ TÀI KHOẢN CÔNG TY */}
           {createdInvoice && (
             <View style={styles.invoiceCard}>
               <View style={styles.invoiceHeader}>
                 <View>
-                  <Text style={styles.invoiceEyebrow}>✅ VIETQR AUTO-SYNC • KÍCH HOẠT GIẢI ĐẤU</Text>
+                  <Text style={styles.invoiceEyebrow}>
+                    {isVi
+                      ? '✅ VIETQR AUTO-SYNC • KÍCH HOẠT GIẢI ĐẤU'
+                      : '✅ VIETQR AUTO-SYNC • TOURNAMENT ACTIVATION'}
+                  </Text>
                   <Text style={styles.invoiceTitle}>{createdInvoice.tourneyTitle}</Text>
                 </View>
                 <TouchableOpacity onPress={() => setCreatedInvoice(null)}>
@@ -738,37 +816,42 @@ export default function ArenaHubScreen({
 
                 <View style={{ flex: 1, minWidth: 240, gap: 6 }}>
                   <Text style={styles.invoiceLine}>
-                    🔑 <Text style={styles.boldWhite}>Mã Đơn Vị (Partner ID):</Text> {createdInvoice.partnerId}
+                    🔑 <Text style={styles.boldWhite}>{isVi ? 'Mã Đơn Vị (Partner ID):' : 'Partner ID:'}</Text>{' '}
+                    {createdInvoice.partnerId}
                   </Text>
                   <Text style={styles.invoiceLine}>
-                    💎 <Text style={styles.boldWhite}>Gói dịch vụ:</Text> {createdInvoice.pkgName} (+{createdInvoice.commissionPercent}% phí vé)
+                    💎 <Text style={styles.boldWhite}>{isVi ? 'Gói dịch vụ:' : 'Selected Plan:'}</Text>{' '}
+                    {createdInvoice.pkgName} (+{createdInvoice.commissionPercent}% {isVi ? 'phí vé' : 'ticket fee'})
                   </Text>
                   <Text style={styles.invoiceLine}>
-                    💰 <Text style={styles.boldWhite}>Số tiền thanh toán:</Text>{' '}
+                    💰 <Text style={styles.boldWhite}>{isVi ? 'Số tiền thanh toán:' : 'Amount Due:'}</Text>{' '}
                     <Text style={{ color: '#10B981', fontWeight: '900', fontSize: 15 }}>
                       {createdInvoice.amountVnd.toLocaleString()}đ
                     </Text>
                   </Text>
                   <Text style={styles.invoiceLine}>
-                    🏢 <Text style={styles.boldWhite}>Đơn vị thụ hưởng:</Text> {MERCHANT_BANK_CONFIG.accountName}
+                    🏢 <Text style={styles.boldWhite}>{isVi ? 'Đơn vị thụ hưởng:' : 'Beneficiary:'}</Text>{' '}
+                    {MERCHANT_BANK_CONFIG.accountName}
                   </Text>
                   <Text style={styles.invoiceLine}>
-                    🏦 <Text style={styles.boldWhite}>Ngân hàng:</Text> {MERCHANT_BANK_CONFIG.bankDisplayName} • STK:{' '}
+                    🏦 <Text style={styles.boldWhite}>{isVi ? 'Ngân hàng:' : 'Bank:'}</Text>{' '}
+                    {MERCHANT_BANK_CONFIG.bankDisplayName} • {isVi ? 'STK:' : 'Acct:'}{' '}
                     <Text style={{ color: '#7DD3FC', fontWeight: '900' }}>{MERCHANT_BANK_CONFIG.accountNo}</Text>
                   </Text>
                   <Text style={styles.invoiceLine}>
-                    📝 <Text style={styles.boldWhite}>Nội dung CK:</Text>{' '}
+                    📝 <Text style={styles.boldWhite}>{isVi ? 'Nội dung CK:' : 'Transfer Memo:'}</Text>{' '}
                     <Text style={{ color: '#FCD34D', fontWeight: '900' }}>{createdInvoice.transferNote}</Text>
                   </Text>
                   <Text style={styles.invoiceHint}>
-                    Quét mã VietQR bằng App Ngân hàng bất kỳ. Hệ thống tự động đối soát và mở trạng thái LIVE ngay sau khi nhận thanh toán.
+                    {isVi
+                      ? 'Quét mã VietQR bằng App Ngân hàng bất kỳ. Hệ thống tự động đối soát và mở trạng thái LIVE ngay sau khi nhận thanh toán.'
+                      : 'Scan VietQR with any banking app. The system automatically verifies payment and switches the tournament to LIVE.'}
                   </Text>
                 </View>
               </View>
             </View>
           )}
 
-          {/* FORM KHỞI TẠO GIẢI ĐẤU & BẢNG CHỌN GÓI VẬN HÀNH */}
           {showCreateModal && instructorUser && (
             <View style={styles.builderCard}>
               <Text style={styles.builderTitle}>
@@ -783,6 +866,7 @@ export default function ArenaHubScreen({
               <View style={styles.pkgGrid}>
                 {ARENA_PACKAGES.map((pkg) => {
                   const isSelected = pkg.key === selectedPkgKey;
+                  const feats = isVi ? pkg.featuresVi : pkg.featuresEn;
                   return (
                     <TouchableOpacity
                       key={pkg.key}
@@ -793,21 +877,31 @@ export default function ArenaHubScreen({
                       ]}
                       onPress={() => setSelectedPkgKey(pkg.key)}
                     >
-                      <Text style={[styles.pkgBadge, { color: pkg.accentColor }]}>{pkg.badge}</Text>
+                      <Text style={[styles.pkgBadge, { color: pkg.accentColor }]}>
+                        {isVi ? pkg.badgeVi : pkg.badgeEn}
+                      </Text>
                       <Text style={styles.pkgPrice}>
                         {pkg.baseFeeVnd === 0
-                          ? '0đ (Miễn phí)'
+                          ? isVi
+                            ? '0đ (Miễn phí)'
+                            : '0 VND (Free)'
                           : pkg.key === 'CENTER'
-                          ? `${pkg.baseFeeVnd.toLocaleString()}đ/tháng`
-                          : `${pkg.baseFeeVnd.toLocaleString()}đ/giải`}
+                          ? `${pkg.baseFeeVnd.toLocaleString()}đ/${isVi ? 'tháng' : 'mo'}`
+                          : `${pkg.baseFeeVnd.toLocaleString()}đ/${isVi ? 'giải' : 'event'}`}
                       </Text>
                       <Text style={styles.pkgComm}>
                         {pkg.commissionPercent > 0
-                          ? `+ ${pkg.commissionPercent}% phí lệ phí vé`
-                          : 'Không thu phí giao dịch'}
+                          ? isVi
+                            ? `+ ${pkg.commissionPercent}% phí lệ phí vé`
+                            : `+ ${pkg.commissionPercent}% ticket fee`
+                          : isVi
+                          ? 'Không thu phí giao dịch'
+                          : 'Zero transaction fee'}
                       </Text>
-                      <Text style={styles.pkgQuota}>⚡ {pkg.ipaQuotaLabel}</Text>
-                      {pkg.featuresVi.map((f, i) => (
+                      <Text style={styles.pkgQuota}>
+                        ⚡ {isVi ? pkg.ipaQuotaLabelVi : pkg.ipaQuotaLabelEn}
+                      </Text>
+                      {feats.map((f, i) => (
                         <Text key={i} style={styles.pkgFeat}>
                           • {f}
                         </Text>
@@ -822,7 +916,7 @@ export default function ArenaHubScreen({
                 placeholder={
                   isVi
                     ? 'Tên giải đấu / Kỳ thi (VD: VipeSpeak Open Championship 2026) (*)'
-                    : 'Tournament or Exam Title (*)'
+                    : 'Tournament or Exam Title (e.g., VipeSpeak Open Championship 2026) (*)'
                 }
                 placeholderTextColor="#64748B"
                 value={newTitleVi}
@@ -832,7 +926,7 @@ export default function ArenaHubScreen({
               <View style={styles.twoColRow}>
                 <TextInput
                   style={[styles.input, { flex: 1, minWidth: 220 }]}
-                  placeholder={isVi ? 'Tên CLB / Trung tâm / Khoa tổ chức (*)' : 'Organizer / Center Name (*)'}
+                  placeholder={isVi ? 'Tên CLB / Trung tâm / Khoa tổ chức (*)' : 'Organizer / Center / Dept Name (*)'}
                   placeholderTextColor="#64748B"
                   value={newOrganizer}
                   onChangeText={setNewOrganizer}
@@ -849,7 +943,7 @@ export default function ArenaHubScreen({
               <View style={styles.twoColRow}>
                 <View style={{ flex: 1, minWidth: 220 }}>
                   <Text style={styles.fieldLabel}>
-                    {isVi ? 'Lệ phí thu mỗi thí sinh (VNĐ - nhập 0 nếu miễn phí):' : 'Entry Fee per Student (VND):'}
+                    {isVi ? 'Lệ phí thu mỗi thí sinh (VNĐ - nhập 0 nếu miễn phí):' : 'Entry Fee per Student (VND - 0 if free):'}
                   </Text>
                   <TextInput
                     style={styles.input}
@@ -914,7 +1008,13 @@ export default function ArenaHubScreen({
                         onPress={() => setNewDeviceMode(d)}
                       >
                         <Text style={[styles.chipText, newDeviceMode === d && styles.chipTextActive]}>
-                          {d === 'SINGLE_DEVICE' ? '📱 1 máy' : '💻 2 máy'}
+                          {d === 'SINGLE_DEVICE'
+                            ? isVi
+                              ? '📱 1 máy'
+                              : '📱 1 Device'
+                            : isVi
+                            ? '💻 2 máy'
+                            : '💻 2 Devices'}
                         </Text>
                       </TouchableOpacity>
                     ))}
@@ -932,15 +1032,18 @@ export default function ArenaHubScreen({
                 ) : (
                   <Text style={styles.primaryCtaText}>
                     {selectedPackage.baseFeeVnd > 0
-                      ? `💳 TẠO GIẢI & LẤY MÃ VIETQR (${selectedPackage.baseFeeVnd.toLocaleString()}đ)`
-                      : '✅ KÍCH HOẠT PHÒNG THI MIỄN PHÍ NGAY'}
+                      ? isVi
+                        ? `💳 TẠO GIẢI & LẤY MÃ VIETQR (${selectedPackage.baseFeeVnd.toLocaleString()}đ)`
+                        : `💳 CREATE & GENERATE VIETQR (${selectedPackage.baseFeeVnd.toLocaleString()} VND)`
+                      : isVi
+                      ? '✅ KÍCH HOẠT PHÒNG THI MIỄN PHÍ NGAY'
+                      : '✅ ACTIVATE FREE ARENA ROOM NOW'}
                   </Text>
                 )}
               </TouchableOpacity>
             </View>
           )}
 
-          {/* CHUYỂN TAB: SẢNH GIẢI ĐẤU VS CỔNG GIẢNG VIÊN & AUDIO VAR */}
           <View style={styles.hubTabsRow}>
             <TouchableOpacity
               style={[styles.hubTabBtn, hubTab === 'TOURNAMENTS' && styles.hubTabBtnActive]}
@@ -961,7 +1064,6 @@ export default function ArenaHubScreen({
             </TouchableOpacity>
           </View>
 
-          {/* TAB 1: SẢNH GIẢI ĐẤU, LIVESTREAM & BẢNG XẾP HẠNG ELO */}
           {hubTab === 'TOURNAMENTS' && (
             <>
               {liveMatches.length > 0 && (
@@ -978,8 +1080,10 @@ export default function ArenaHubScreen({
                           {m.player1_name} {m.player2_name ? `🆚 ${m.player2_name}` : ''}
                         </Text>
                         <Text style={styles.liveScoreRow}>
-                          Điểm AI: {m.player1_score}đ {m.player2_name ? `— ${m.player2_score}đ` : ''} | 👏{' '}
-                          {(m.audience_votes_p1 || 0) + (m.audience_votes_p2 || 0)}
+                          {isVi
+                            ? `Điểm AI: ${m.player1_score}đ ${m.player2_name ? `— ${m.player2_score}đ` : ''}`
+                            : `AI Score: ${m.player1_score} ${m.player2_name ? `— ${m.player2_score}` : ''}`}{' '}
+                          | 👏 {(m.audience_votes_p1 || 0) + (m.audience_votes_p2 || 0)}
                         </Text>
                         <TouchableOpacity style={styles.watchLiveBtn} onPress={() => onWatchLivestream(m)}>
                           <Text style={styles.watchLiveBtnText}>{t.btn_watch_live}</Text>
@@ -990,7 +1094,6 @@ export default function ArenaHubScreen({
                 </View>
               )}
 
-              {/* BỘ LỌC GIẢI ĐẤU */}
               <View style={styles.filterBox}>
                 <View style={styles.filterRow}>
                   {(['ALL', 'ONLINE', 'OFFLINE'] as const).map((v) => (
@@ -1041,7 +1144,6 @@ export default function ArenaHubScreen({
                 </View>
               </View>
 
-              {/* DANH SÁCH GIẢI ĐẤU */}
               {loading ? (
                 <ActivityIndicator size="large" color="#10B981" style={{ marginVertical: 24 }} />
               ) : (
@@ -1057,7 +1159,7 @@ export default function ArenaHubScreen({
                       </View>
                       <Text style={styles.feeBadge}>
                         {tourney.entry_fee_per_student > 0
-                          ? `Vé: ${tourney.entry_fee_per_student.toLocaleString()} ${tourney.currency}`
+                          ? `${isVi ? 'Vé:' : 'Fee:'} ${tourney.entry_fee_per_student.toLocaleString()} ${tourney.currency}`
                           : 'FREE ENTRY'}
                       </Text>
                     </View>
@@ -1067,8 +1169,12 @@ export default function ArenaHubScreen({
                     <Text style={styles.organizerMeta}>
                       🏛️ {tourney.organizer_name} •{' '}
                       {tourney.device_mode === 'SINGLE_DEVICE'
-                        ? '📱 Chung 1 máy (Sân khấu)'
-                        : '💻 2 thiết bị từ xa'}
+                        ? isVi
+                          ? '📱 Chung 1 máy (Sân khấu)'
+                          : '📱 Single Device (Stage)'
+                        : isVi
+                        ? '💻 2 thiết bị từ xa'
+                        : '💻 Two Remote Devices'}
                     </Text>
 
                     <View style={styles.tourneyActions}>
@@ -1084,7 +1190,9 @@ export default function ArenaHubScreen({
                         onPress={() => handleInspectBilling(tourney)}
                       >
                         <Text style={styles.billingBtnText}>
-                          💰 ĐỐI SOÁT PHÍ ({tourney.platform_commission_percent || 0}%)
+                          {isVi
+                            ? `💰 ĐỐI SOÁT PHÍ (${tourney.platform_commission_percent || 0}%)`
+                            : `💰 REVENUE AUDIT (${tourney.platform_commission_percent || 0}%)`}
                         </Text>
                       </TouchableOpacity>
                     </View>
@@ -1092,7 +1200,6 @@ export default function ArenaHubScreen({
                 ))
               )}
 
-              {/* PANEL ĐỐI SOÁT DOANH THU & HOA HỒNG % */}
               {selectedBillingTourney && billingStats && (
                 <View style={styles.billingCard}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -1102,7 +1209,8 @@ export default function ArenaHubScreen({
                     </TouchableOpacity>
                   </View>
                   <Text style={styles.billingSub}>
-                    {getBilingualText(selectedBillingTourney.title, lang)} • {billingStats.count} thí sinh đã check-in
+                    {getBilingualText(selectedBillingTourney.title, lang)} • {billingStats.count}{' '}
+                    {isVi ? 'thí sinh đã check-in' : 'checked-in participants'}
                   </Text>
                   <View style={styles.billingGrid}>
                     <View style={styles.billingCell}>
@@ -1129,7 +1237,6 @@ export default function ArenaHubScreen({
                 </View>
               )}
 
-              {/* BẢNG XẾP HẠNG ELO THỜI GIAN THỰC */}
               <View style={styles.leaderboardCard}>
                 <Text style={styles.sectionTitle}>🏆 {t.leaderboard_title}</Text>
                 {leaderboard.map((player, idx) => (
@@ -1149,14 +1256,19 @@ export default function ArenaHubScreen({
             </>
           )}
 
-          {/* TAB 2: CỔNG QUẢN TRỊ GIẢNG VIÊN & PHÒNG THẨM ĐỊNH AUDIO VAR */}
           {hubTab === 'AUDIO_VAR' && (
             !instructorUser ? (
               <View style={styles.authCard}>
                 <Text style={styles.authIcon}>🏫</Text>
-                <Text style={styles.authTitle}>CỔNG QUẢN TRỊ GIẢNG VIÊN & BAN TỔ CHỨC</Text>
+                <Text style={styles.authTitle}>
+                  {isVi
+                    ? 'CỔNG QUẢN TRỊ GIẢNG VIÊN & BAN TỔ CHỨC'
+                    : 'INSTRUCTOR & ORGANIZER ADMIN PORTAL'}
+                </Text>
                 <Text style={styles.authSub}>
-                  Khu vực dành riêng cho Giảng viên (INSTRUCTOR) để mở giải đấu, thẩm định Audio VAR và xuất bảng điểm Excel.
+                  {isVi
+                    ? 'Khu vực dành riêng cho Giảng viên (INSTRUCTOR) để mở giải đấu, thẩm định Audio VAR và xuất bảng điểm Excel.'
+                    : 'Restricted area for verified INSTRUCTORS to create tournaments, audit Audio VAR recordings, and export gradebooks.'}
                 </Text>
 
                 {authError ? (
@@ -1165,7 +1277,9 @@ export default function ArenaHubScreen({
                   </View>
                 ) : null}
 
-                <Text style={styles.fieldLabel}>Email Giảng viên (*):</Text>
+                <Text style={styles.fieldLabel}>
+                  {isVi ? 'Email Giảng viên (*):' : 'Instructor Email (*):'}
+                </Text>
                 <TextInput
                   style={styles.input}
                   placeholder="icdalat@gmail.com"
@@ -1176,7 +1290,7 @@ export default function ArenaHubScreen({
                   onChangeText={setAuthEmail}
                 />
 
-                <Text style={styles.fieldLabel}>Mật khẩu (*):</Text>
+                <Text style={styles.fieldLabel}>{isVi ? 'Mật khẩu (*):' : 'Password (*):'}</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="••••••••"
@@ -1195,7 +1309,9 @@ export default function ArenaHubScreen({
                   {authLoading ? (
                     <ActivityIndicator color="#020617" />
                   ) : (
-                    <Text style={styles.primaryCtaText}>🔓 ĐĂNG NHẬP VÀO CỔNG QUẢN LÝ</Text>
+                    <Text style={styles.primaryCtaText}>
+                      {isVi ? '🔓 ĐĂNG NHẬP VÀO CỔNG QUẢN LÝ' : '🔓 SIGN IN TO ADMIN PORTAL'}
+                    </Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -1223,7 +1339,13 @@ export default function ArenaHubScreen({
                         }}
                       >
                         <Text style={styles.openBuilderMiniText}>
-                          {showCreateModal ? '✕ Đóng form mở giải' : '➕ Mở giải đấu mới'}
+                          {showCreateModal
+                            ? isVi
+                              ? '✕ Đóng form mở giải'
+                              : '✕ Close Builder'
+                            : isVi
+                            ? '➕ Mở giải đấu mới'
+                            : '➕ New Tournament'}
                         </Text>
                       </TouchableOpacity>
 
@@ -1259,6 +1381,9 @@ export default function ArenaHubScreen({
                       p2: String(m.player2_score ?? 0),
                     };
                     const isVerified = m.live_status === 'VAR_VERIFIED';
+                    const varFeedbackText = isVi
+                      ? m.ai_feedback?.vi
+                      : m.ai_feedback?.en || m.ai_feedback?.vi;
 
                     return (
                       <View key={m.id} style={styles.varCard}>
@@ -1268,7 +1393,9 @@ export default function ArenaHubScreen({
                             <Text style={styles.cefrPill}>CEFR {m.cefr_level}</Text>
                             {m.room_code && <Text style={styles.roomChip}>🔑 {m.room_code}</Text>}
                             {typeof m.final_score === 'number' && (
-                              <Text style={styles.finalPill}>Tổng: {m.final_score}đ</Text>
+                              <Text style={styles.finalPill}>
+                                {isVi ? `Tổng: ${m.final_score}đ` : `Total: ${m.final_score}`}
+                              </Text>
                             )}
                           </View>
                           <Text style={[styles.varStatusBadge, isVerified && styles.varStatusVerified]}>
@@ -1290,7 +1417,8 @@ export default function ArenaHubScreen({
                         <View style={styles.varAudioGrid}>
                           <View style={styles.varPlayerBox}>
                             <Text style={styles.varPlayerLabel}>
-                              🎙️ P1: {m.player1_name} • AI: {m.player1_score}đ
+                              🎙️ P1: {m.player1_name} • AI: {m.player1_score}
+                              {isVi ? 'đ' : ' pts'}
                             </Text>
                             {m.player1_audio_url && Platform.OS === 'web' ? (
                               // @ts-ignore
@@ -1321,7 +1449,8 @@ export default function ArenaHubScreen({
                           {m.player2_name && (
                             <View style={styles.varPlayerBox}>
                               <Text style={styles.varPlayerLabel}>
-                                🎙️ P2: {m.player2_name} • AI: {m.player2_score}đ
+                                🎙️ P2: {m.player2_name} • AI: {m.player2_score}
+                                {isVi ? 'đ' : ' pts'}
                               </Text>
                               {m.player2_audio_url && Platform.OS === 'web' ? (
                                 // @ts-ignore
@@ -1351,9 +1480,9 @@ export default function ArenaHubScreen({
                           )}
                         </View>
 
-                        {m.ai_feedback?.vi ? (
+                        {varFeedbackText ? (
                           <Text style={styles.varFeedbackNote} numberOfLines={3}>
-                            💬 {m.ai_feedback.vi}
+                            💬 {varFeedbackText}
                           </Text>
                         ) : null}
 

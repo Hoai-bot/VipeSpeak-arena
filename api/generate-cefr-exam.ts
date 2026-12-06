@@ -58,23 +58,28 @@ Return ONLY valid JSON with this exact schema (no markdown):
   "domain": "${randomDomain}",
   "stage1_readAloud": {
     "sentence": "One natural English sentence (10-14 words for middle school, 14-20 words for older learners) rich in clear IPA phonemes about ${randomDomain}.",
-    "instructionVi": "Đọc to, rõ ràng câu tiếng Anh phía trên:"
+    "instructionVi": "Đọc to, rõ ràng câu tiếng Anh phía trên:",
+    "instructionEn": "Read the English sentence above aloud clearly with natural rhythm:"
   },
   "stage2_rapidQa": {
     "questionEn": "A direct, natural everyday question for quick spontaneous reply (15-25s) related to ${randomDomain}.",
-    "hintVi": "Trả lời nhanh, tự nhiên và trực diện vào câu hỏi (15–25 giây)."
+    "hintVi": "Trả lời nhanh, tự nhiên và trực diện vào câu hỏi (15–25 giây).",
+    "hintEn": "Answer quickly, naturally, and directly to the question (15–25 seconds)."
   },
   "stage3_storytelling": {
     "promptEn": "A past-experience storytelling prompt requiring narrative past tenses (e.g., 'Tell a story about a time when...') related to ${randomDomain}.",
-    "hintVi": "Kể lại chuỗi sự kiện đã xảy ra (dùng thì quá khứ: went, was doing, happened...) trong 25–40 giây."
+    "hintVi": "Kể lại chuỗi sự kiện đã xảy ra (dùng thì quá khứ: went, was doing, happened...) trong 25–40 giây.",
+    "hintEn": "Narrate the sequence of past events using narrative tenses (went, was doing, happened...) in 25–40 seconds."
   },
   "stage4_roleplay": {
     "scenarioEn": "A practical real-life spoken roleplay scenario (asking for help, resolving a booking/order issue, or persuading a peer) related to ${randomDomain}.",
-    "hintVi": "Đóng vai nói trực tiếp như đang giao tiếp thực tế (20–35 giây)."
+    "hintVi": "Đóng vai nói trực tiếp như đang giao tiếp thực tế (20–35 giây).",
+    "hintEn": "Roleplay speaking directly as in a real-life conversation (20–35 seconds)."
   },
   "stage5_reasoning": {
     "motionEn": "An opinion/reasoning prompt scaled strictly to the target age group (${ageGroup}) about ${randomDomain}.",
-    "hintVi": "Nêu quan điểm cá nhân kèm lý do và ví dụ thực tế (30–50 giây)."
+    "hintVi": "Nêu quan điểm cá nhân kèm lý do và ví dụ thực tế (30–50 giây).",
+    "hintEn": "State your personal stance with clear reasons and real-world examples (30–50 seconds)."
   }
 }`;
 

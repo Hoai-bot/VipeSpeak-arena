@@ -229,6 +229,8 @@ export default function App() {
 
         {activeRoute === 'HUB' && (
           <ArenaHubScreen
+            lang={appLang}
+            onChangeLang={setAppLang}
             initialTab={hubInitialTab}
             onNavigateCefrTest={() => setActiveRoute('CEFR_TEST')}
             onNavigateProfile={() => setActiveRoute('PROFILE')}
@@ -289,6 +291,7 @@ export default function App() {
 
         {activeRoute === 'CEFR_TEST' && (
           <CefrAssessmentScreen
+            lang={appLang}
             onBack={() => setActiveRoute('ECOSYSTEM')}
             onCompletedNavigateProfile={(code) => {
               setProfileStudentCode(code);
