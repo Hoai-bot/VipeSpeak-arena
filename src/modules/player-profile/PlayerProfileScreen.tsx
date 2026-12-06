@@ -11,8 +11,10 @@ import {
   Platform,
 } from 'react-native';
 import { supabase } from '../../utils/supabase';
+import { AppLang } from '../i18n/translations';
 
 interface Props {
+  lang?: AppLang;
   initialStudentCode?: string;
   onBack: () => void;
   onNavigateEvents?: () => void;
@@ -45,13 +47,13 @@ function getHigherCefr(a?: string, b?: string): string {
   return rankA >= rankB ? upA : upB;
 }
 
-function derivePeakFloorLevel(peakScore: number, resolvedCefr: string): string {
+function derivePeakFloorLevel(peakScore: number, resolvedCefr: string, isVi: boolean): string {
   const effectiveLevel = getHigherCefr(resolvedCefr, scoreToCefrCode(peakScore));
-  if (effectiveLevel === 'C2') return 'C2 (Khóa sàn C1+)';
-  if (effectiveLevel === 'C1') return 'C1 (Khóa sàn B2+)';
-  if (effectiveLevel === 'B2') return 'B2 (Khóa sàn B1+)';
-  if (effectiveLevel === 'B1') return 'B1 (Khóa sàn A2+)';
-  return `${effectiveLevel} (Đang tích lũy)`;
+  if (effectiveLevel === 'C2') return isVi ? 'C2 (Khóa sàn C1+)' : 'C2 (Floor Locked C1+)';
+  if (effectiveLevel === 'C1') return isVi ? 'C1 (Khóa sàn B2+)' : 'C1 (Floor Locked B2+)';
+  if (effectiveLevel === 'B2') return isVi ? 'B2 (Khóa sàn B1+)' : 'B2 (Floor Locked B1+)';
+  if (effectiveLevel === 'B1') return isVi ? 'B1 (Khóa sàn A2+)' : 'B1 (Floor Locked A2+)';
+  return isVi ? `${effectiveLevel} (Đang tích lũy)` : `${effectiveLevel} (Building Foundation)`;
 }
 
 function normalizeStudentCode(raw: string): string {
@@ -60,13 +62,18 @@ function normalizeStudentCode(raw: string): string {
 
 function isOfficialPlacementMatch(m: any): boolean {
   const round = String(m?.round_name || '').toLowerCase();
-  const feedback = String(m?.ai_feedback?.vi || '').toLowerCase();
+  const feedbackVi = String(m?.ai_feedback?.vi || '').toLowerCase();
+  const feedbackEn = String(m?.ai_feedback?.en || '').toLowerCase();
   return (
     m?.mode === 'SOLO' &&
-    (round.includes('cefr official assessment') ||
+    (round.includes('cefr 5-stage benchmark') ||
+      round.includes('cefr official assessment') ||
       round.includes('kiểm định') ||
       round.includes('placement') ||
-      feedback.includes('chứng nhận đạt chuẩn cefr'))
+      round.includes('benchmark') ||
+      feedbackVi.includes('báo cáo xếp hạng năng lực nói cefr') ||
+      feedbackVi.includes('chứng nhận đạt chuẩn cefr') ||
+      feedbackEn.includes('cefr speaking benchmark'))
   );
 }
 
@@ -91,7 +98,7 @@ function compressAvatarToBlob(file: File): Promise<{ blob: Blob; dataUrl: string
             canvas.width = 0;
             canvas.height = 0;
             if (blob) resolve({ blob, dataUrl });
-            else reject(new Error('Không thể nén ảnh đại diện'));
+            else reject(new Error('Avatar compression failed'));
           },
           'image/jpeg',
           0.85
@@ -106,10 +113,13 @@ function compressAvatarToBlob(file: File): Promise<{ blob: Blob; dataUrl: string
 }
 
 export default function PlayerProfileScreen({
+  lang = 'vi',
   initialStudentCode = '',
   onBack,
   onNavigateEvents,
 }: Props) {
+  const isVi = lang === 'vi';
+
   const [searchCode, setSearchCode] = useState<string>(initialStudentCode);
   const [profileData, setProfileData] = useState<any>(null);
   const [matchHistory, setMatchHistory] = useState<any[]>([]);
@@ -156,7 +166,6 @@ export default function PlayerProfileScreen({
         String(prof?.badge_title || '').toLowerCase().includes('chưa làm bài') ||
         String(prof?.badge_title || '').toLowerCase().includes('chờ kiểm định');
 
-      // Chỉ đồng bộ bậc CEFR tự động khi thí sinh ĐÃ làm bài kiểm định đầu vào chính thức
       const placementMatches = matches.filter(isOfficialPlacementMatch);
       if (placementMatches.length > 0) {
         const computedScores = placementMatches.map((m: any) =>
@@ -189,7 +198,7 @@ export default function PlayerProfileScreen({
             cefr_level: highestLevel,
             current_cefr: highestLevel,
             peak_score: Math.max(currentDbPeak, bestHistoryScore),
-            badge_title: `${highestLevel} Certified Speaker`,
+            badge_title: `${highestLevel} Benchmarked Speaker`,
           };
 
           if (prof?.id) {
@@ -220,6 +229,7 @@ export default function PlayerProfileScreen({
 
   useEffect(() => {
     if (initialStudentCode) {
+      setSearchCode(initialStudentCode);
       loadPlayerProfileAndMatches(initialStudentCode);
     }
   }, [initialStudentCode]);
@@ -228,12 +238,20 @@ export default function PlayerProfileScreen({
     if (!fileList || fileList.length === 0) return;
     const cleanCode = normalizeStudentCode(searchCode);
     if (!cleanCode) {
-      setAvatarStatusMsg('⚠️ Vui lòng nhập MSSV vào ô tra cứu trước khi chụp/tải ảnh đại diện!');
+      setAvatarStatusMsg(
+        isVi
+          ? '⚠️ Vui lòng nhập MSSV vào ô tra cứu trước khi chụp/tải ảnh đại diện!'
+          : '⚠️ Please enter your Student ID in the search bar before uploading an avatar!'
+      );
       return;
     }
 
     setIsUploadingAvatar(true);
-    setAvatarStatusMsg('⏳ Đang nén và lưu ảnh đại diện SPEAK-ID...');
+    setAvatarStatusMsg(
+      isVi
+        ? '⏳ Đang nén và lưu ảnh đại diện SPEAK-ID...'
+        : '⏳ Compressing and saving SPEAK-ID avatar...'
+    );
     try {
       const { blob, dataUrl } = await compressAvatarToBlob(fileList[0]);
       setAvatarUrl(dataUrl);
@@ -259,9 +277,17 @@ export default function PlayerProfileScreen({
           }
         }
       }
-      setAvatarStatusMsg(`✅ Đã cập nhật ảnh đại diện cho SPEAK-${cleanCode}!`);
+      setAvatarStatusMsg(
+        isVi
+          ? `✅ Đã cập nhật ảnh đại diện cho SPEAK-${cleanCode}!`
+          : `✅ Updated avatar for SPEAK-${cleanCode}!`
+      );
     } catch (err: any) {
-      setAvatarStatusMsg(`❌ Lỗi tải ảnh đại diện: ${err?.message || 'Thử lại sau'}`);
+      setAvatarStatusMsg(
+        isVi
+          ? `❌ Lỗi tải ảnh đại diện: ${err?.message || 'Thử lại sau'}`
+          : `❌ Avatar upload failed: ${err?.message || 'Please try again'}`
+      );
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -275,10 +301,12 @@ export default function PlayerProfileScreen({
   const winRate = totalMatches > 0 ? Math.round((winsCount / totalMatches) * 100) : 0;
 
   const placementOnlyMatches = matchHistory.filter(isOfficialPlacementMatch);
+  const isAutoPromoted = String(profileData?.badge_title || '').includes('Auto-Promoted');
   const isUnassessed =
     cleanSearch.length > 0 &&
     !loading &&
     placementOnlyMatches.length === 0 &&
+    !isAutoPromoted &&
     (String(profileData?.current_cefr || '').toUpperCase() === 'UNRATED' ||
       String(profileData?.badge_title || '').toLowerCase().includes('chưa làm bài') ||
       String(profileData?.badge_title || '').toLowerCase().includes('chờ kiểm định') ||
@@ -295,7 +323,9 @@ export default function PlayerProfileScreen({
 
   const cefrExamMatch = placementOnlyMatches[0];
   const effectiveCefrLevel = isUnassessed
-    ? 'CHƯA TEST'
+    ? isVi
+      ? 'CHƯA TEST'
+      : 'UNRATED'
     : getHigherCefr(
         getHigherCefr(profileData?.current_cefr || profileData?.cefr_level, cefrExamMatch?.cefr_level),
         peakScore > 0 ? scoreToCefrCode(peakScore) : 'A1'
@@ -316,23 +346,34 @@ export default function PlayerProfileScreen({
     : '';
 
   const displayName =
-    profileData?.full_name || resolvedMatchName || cleanSearch || 'Thí sinh VipeSpeak Arena';
+    profileData?.full_name ||
+    resolvedMatchName ||
+    cleanSearch ||
+    (isVi ? 'Thí sinh VipeSpeak Arena' : 'VipeSpeak Arena Competitor');
   const fallbackInitial = displayName.charAt(0).toUpperCase();
   const displayBadgeSubtitle = isUnassessed
-    ? 'Chưa làm bài Kiểm định xếp trình CEFR đầu vào'
-    : profileData?.badge_title || `${effectiveCefrLevel} Certified Speaker`;
+    ? isVi
+      ? 'Chưa hoàn thành bài Đánh giá xếp hạng năng lực nói CEFR'
+      : 'CEFR Speaking Placement Benchmark not yet completed'
+    : profileData?.badge_title || `${effectiveCefrLevel} Benchmarked Speaker`;
 
   return (
     <View style={styles.container}>
       <View style={styles.innerMax}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-            <Text style={styles.backText}>← TRANG CHỦ</Text>
+            <Text style={styles.backText}>{isVi ? '← TRANG CHỦ' : '← HOME'}</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>🪪 HỘ CHIẾU NĂNG LỰC SPEAK-ID & LỊCH SỬ</Text>
+          <Text style={styles.headerTitle}>
+            {isVi
+              ? '🪪 HỘ CHIẾU NĂNG LỰC SPEAK-ID & LỊCH SỬ'
+              : '🪪 SPEAK-ID PROFICIENCY PASSPORT & HISTORY'}
+          </Text>
           {onNavigateEvents ? (
             <TouchableOpacity style={styles.eventsLinkBtn} onPress={onNavigateEvents}>
-              <Text style={styles.eventsLinkText}>📅 Sự Kiện & Ảnh Giải</Text>
+              <Text style={styles.eventsLinkText}>
+                {isVi ? '📅 Sự Kiện & Ảnh Giải' : '📅 Events & Gallery'}
+              </Text>
             </TouchableOpacity>
           ) : (
             <View style={styles.verifiedTag}>
@@ -344,7 +385,11 @@ export default function PlayerProfileScreen({
         <View style={styles.searchRow}>
           <TextInput
             style={styles.searchInput}
-            placeholder="Nhập Mã số sinh viên (VD: 2685014)..."
+            placeholder={
+              isVi
+                ? 'Nhập Mã số sinh viên (VD: 2685014)...'
+                : 'Enter Student ID (e.g., 2685014)...'
+            }
             placeholderTextColor="#64748B"
             autoCapitalize="characters"
             value={searchCode}
@@ -355,7 +400,9 @@ export default function PlayerProfileScreen({
             style={styles.searchBtn}
             onPress={() => loadPlayerProfileAndMatches(searchCode)}
           >
-            <Text style={styles.searchBtnText}>🔍 TRA CỨU HỘ CHIẾU</Text>
+            <Text style={styles.searchBtnText}>
+              {isVi ? '🔍 TRA CỨU HỘ CHIẾU' : '🔍 LOOKUP PASSPORT'}
+            </Text>
           </TouchableOpacity>
         </View>
 
@@ -447,7 +494,7 @@ export default function PlayerProfileScreen({
                               alignItems: 'center',
                             }}
                           >
-                            📷 Chụp
+                            {isVi ? '📷 Chụp' : '📷 Snap'}
                             <input
                               type="file"
                               accept="image/*"
@@ -467,7 +514,9 @@ export default function PlayerProfileScreen({
                           disabled={isUploadingAvatar}
                           onPress={() => avatarFileRef.current?.click()}
                         >
-                          <Text style={styles.avatarMiniBtnSkyText}>🖼️ Tải ảnh</Text>
+                          <Text style={styles.avatarMiniBtnSkyText}>
+                            {isVi ? '🖼️ Tải ảnh' : '🖼️ Upload'}
+                          </Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -490,7 +539,7 @@ export default function PlayerProfileScreen({
                           isUnassessed && { color: '#FBBF24', fontWeight: '700' },
                         ]}
                       >
-                        MSSV: {cleanSearch || 'N/A'} • {isUnassessed ? '⚠️' : '🏅'} {displayBadgeSubtitle}
+                        ID: {cleanSearch || 'N/A'} • {isUnassessed ? '⚠️' : '🏅'} {displayBadgeSubtitle}
                       </Text>
                     </View>
                   </View>
@@ -502,7 +551,13 @@ export default function PlayerProfileScreen({
                     ]}
                   >
                     <Text style={styles.cefrBadgeLabel}>
-                      {isUnassessed ? 'TRẠNG THÁI' : 'CHUẨN CEFR'}
+                      {isUnassessed
+                        ? isVi
+                          ? 'TRẠNG THÁI'
+                          : 'STATUS'
+                        : isVi
+                        ? 'CHUẨN CEFR'
+                        : 'CEFR TIER'}
                     </Text>
                     <Text
                       style={[
@@ -518,18 +573,26 @@ export default function PlayerProfileScreen({
                 {isUnassessed ? (
                   <View style={styles.unassessedAlertBox}>
                     <Text style={styles.unassessedAlertTitle}>
-                      ⚠️ CHƯA LÀM BÀI KIỂM ĐỊNH XẾP TRÌNH CEFR ĐẦU VÀO
+                      {isVi
+                        ? '⚠️ CHƯA LÀM BÀI ĐÁNH GIÁ XẾP HẠNG NĂNG LỰC NÓI CEFR'
+                        : '⚠️ CEFR SPEAKING BENCHMARK NOT YET COMPLETED'}
                     </Text>
                     <Text style={styles.unassessedAlertDesc}>
-                      Thí sinh này chưa hoàn thành bài kiểm định 3 phần tiêu chuẩn (mới chỉ có lượt luyện tập hoặc thi ghép cặp). Vui lòng quay lại Trang chủ và chọn mục "Kiểm Định CEFR" để xác lập trình độ chính thức.
+                      {isVi
+                        ? 'Thí sinh này chưa hoàn thành bài đánh giá xếp hạng năng lực nói CEFR 5 bước tiêu chuẩn. Vui lòng quay lại Trang chủ và chọn mục "Kiểm Định CEFR" để xác lập trình độ chính thức.'
+                        : 'This candidate has not completed the standard 5-stage CEFR Speaking Benchmark yet. Please return Home and open "CEFR Lab" to establish an official rating.'}
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.floorLockBar}>
                     <Text style={styles.floorLockText}>
-                      🔒 Đỉnh năng lực: <Text style={{ color: '#10B981', fontWeight: '900' }}>{peakScore}/100đ</Text>  •  Mức sàn bảo vệ:{' '}
+                      {isVi ? '🔒 Đỉnh năng lực: ' : '🔒 Peak Rating: '}
+                      <Text style={{ color: '#10B981', fontWeight: '900' }}>
+                        {peakScore}/100{isVi ? 'đ' : ' pts'}
+                      </Text>{' '}
+                      • {isVi ? 'Mức sàn bảo vệ: ' : 'Floor Protection: '}
                       <Text style={{ color: '#7DD3FC', fontWeight: '900' }}>
-                        {derivePeakFloorLevel(peakScore, effectiveCefrLevel)}
+                        {derivePeakFloorLevel(peakScore, effectiveCefrLevel, isVi)}
                       </Text>
                     </Text>
                   </View>
@@ -537,19 +600,19 @@ export default function PlayerProfileScreen({
 
                 <View style={styles.kpiRow}>
                   <View style={styles.kpiCell}>
-                    <Text style={styles.kpiLabel}>ĐIỂM ELO</Text>
+                    <Text style={styles.kpiLabel}>{isVi ? 'ĐIỂM ELO' : 'ELO RATING'}</Text>
                     <Text style={[styles.kpiVal, { color: '#10B981' }]}>{profileData?.elo_rating || 1000}</Text>
                   </View>
                   <View style={styles.kpiCell}>
-                    <Text style={styles.kpiLabel}>TỶ LỆ THẮNG</Text>
+                    <Text style={styles.kpiLabel}>{isVi ? 'TỶ LỆ THẮNG' : 'WIN RATE'}</Text>
                     <Text style={[styles.kpiVal, { color: '#38BDF8' }]}>{winRate}%</Text>
                   </View>
                   <View style={styles.kpiCell}>
-                    <Text style={styles.kpiLabel}>SỐ TRẬN</Text>
+                    <Text style={styles.kpiLabel}>{isVi ? 'SỐ TRẬN' : 'MATCHES'}</Text>
                     <Text style={[styles.kpiVal, { color: '#FFFFFF' }]}>{totalMatches}</Text>
                   </View>
                   <View style={styles.kpiCell}>
-                    <Text style={styles.kpiLabel}>TỐC ĐỘ TB</Text>
+                    <Text style={styles.kpiLabel}>{isVi ? 'TỐC ĐỘ TB' : 'AVG PACE'}</Text>
                     <Text style={[styles.kpiVal, { color: '#F59E0B' }]}>{profileData?.avg_wpm || 120} WPM</Text>
                   </View>
                 </View>
@@ -557,34 +620,61 @@ export default function PlayerProfileScreen({
                 <View style={styles.badgesRow}>
                   <View style={[styles.skillBadge, peakScore >= 80 && styles.skillBadgeUnlocked]}>
                     <Text style={styles.skillBadgeText}>
-                      {peakScore >= 80 ? '✅ Chuẩn Âm Vị IPA' : '🔒 Chuẩn Âm Vị IPA (≥80đ)'}
+                      {peakScore >= 80
+                        ? isVi
+                          ? '✅ Chuẩn Âm Vị IPA'
+                          : '✅ IPA Phonetics Verified'
+                        : isVi
+                        ? '🔒 Chuẩn Âm Vị IPA (≥80đ)'
+                        : '🔒 IPA Phonetics (≥80 pts)'}
                     </Text>
                   </View>
                   <View style={[styles.skillBadge, (profileData?.avg_wpm || 120) >= 115 && styles.skillBadgeUnlocked]}>
                     <Text style={styles.skillBadgeText}>
-                      {(profileData?.avg_wpm || 120) >= 115 ? '✅ Phản Xạ Tự Nhiên' : '🔒 Phản Xạ (≥115 WPM)'}
+                      {(profileData?.avg_wpm || 120) >= 115
+                        ? isVi
+                          ? '✅ Phản Xạ Tự Nhiên'
+                          : '✅ Natural Fluency'
+                        : isVi
+                        ? '🔒 Phản Xạ (≥115 WPM)'
+                        : '🔒 Fluency (≥115 WPM)'}
                     </Text>
                   </View>
                   <View style={[styles.skillBadge, hasDebateMatch && styles.skillBadgeUnlocked]}>
                     <Text style={styles.skillBadgeText}>
-                      {hasDebateMatch ? '✅ Nhà Tranh Biện Debate' : '🔒 Nhà Tranh Biện Debate'}
+                      {hasDebateMatch
+                        ? isVi
+                          ? '✅ Nhà Tranh Biện Debate'
+                          : '✅ Debate Challenger'
+                        : isVi
+                        ? '🔒 Nhà Tranh Biện Debate'
+                        : '🔒 Debate Challenger'}
                     </Text>
                   </View>
                 </View>
               </View>
 
               <Text style={styles.sectionTitle}>
-                ⚔️ LỊCH SỬ THI ĐẤU & BẢN THU AUDIO REPLAY ({matchHistory.length})
+                {isVi
+                  ? `⚔️ LỊCH SỬ THI ĐẤU & BẢN THU AUDIO REPLAY (${matchHistory.length})`
+                  : `⚔️ MATCH HISTORY & AUDIO REPLAY ARCHIVE (${matchHistory.length})`}
               </Text>
 
               {matchHistory.length === 0 ? (
                 <Text style={styles.emptyText}>
-                  Chưa tìm thấy lịch sử trận đấu cho MSSV này. Hãy nhập MSSV của bạn và bấm Tra cứu!
+                  {isVi
+                    ? 'Chưa tìm thấy lịch sử trận đấu cho MSSV này. Hãy nhập MSSV của bạn và bấm Tra cứu!'
+                    : 'No match history found for this Student ID. Enter your ID above and click Lookup!'}
                 </Text>
               ) : (
                 matchHistory.map((m) => {
                   const isWinner = normalizeStudentCode(m.winner_code || '') === cleanSearch;
                   const isVarDone = m.live_status === 'VAR_VERIFIED';
+                  const isSandbagVoided = String(m.winner_code || '') === 'DISQUALIFIED_SANDBAG';
+                  const feedbackDisplay = isVi
+                    ? m.ai_feedback?.vi
+                    : m.ai_feedback?.en || m.ai_feedback?.vi;
+
                   return (
                     <View key={m.id} style={styles.matchCard}>
                       <View style={styles.matchTopRow}>
@@ -594,14 +684,34 @@ export default function PlayerProfileScreen({
                           </Text>
                           {isVarDone && <Text style={styles.varMiniBadge}>🛡️ VAR</Text>}
                         </View>
-                        <Text style={[styles.outcomeTag, { color: isWinner ? '#10B981' : '#F59E0B' }]}>
-                          {isWinner ? '🏆 CHIẾN THẮNG' : '⚔️ HOÀN THÀNH'} • {m.final_score || m.player1_score}đ
+                        <Text
+                          style={[
+                            styles.outcomeTag,
+                            { color: isSandbagVoided ? '#F43F5E' : isWinner ? '#10B981' : '#F59E0B' },
+                          ]}
+                        >
+                          {isSandbagVoided
+                            ? isVi
+                              ? '⚠️ VƯỢT TRẦN (ĐÔN HẠNG)'
+                              : '⚠️ CEILING BREACH (PROMOTED)'
+                            : isWinner
+                            ? isVi
+                              ? '🏆 CHIẾN THẮNG'
+                              : '🏆 VICTORY'
+                            : isVi
+                            ? '⚔️ HOÀN THÀNH'
+                            : '⚔️ COMPLETED'}{' '}
+                          • {m.final_score || m.player1_score}
+                          {isVi ? 'đ' : ' pts'}
                         </Text>
                       </View>
 
                       <Text style={styles.matchPlayers}>
-                        {m.player1_name} ({m.player1_score}đ)
-                        {m.player2_name ? `  🆚  ${m.player2_name} (${m.player2_score}đ)` : ''}
+                        {m.player1_name} ({m.player1_score}
+                        {isVi ? 'đ' : ' pts'})
+                        {m.player2_name
+                          ? `  🆚  ${m.player2_name} (${m.player2_score}${isVi ? 'đ' : ' pts'})`
+                          : ''}
                       </Text>
 
                       {m.prompt_data?.motion_en ? (
@@ -610,7 +720,9 @@ export default function PlayerProfileScreen({
 
                       {m.player1_audio_url ? (
                         <View style={styles.audioBlock}>
-                          <Text style={styles.audioLabel}>🎙️ Bản thu {m.player1_name}:</Text>
+                          <Text style={styles.audioLabel}>
+                            {isVi ? `🎙️ Bản thu ${m.player1_name}:` : `🎙️ ${m.player1_name} Recording:`}
+                          </Text>
                           {React.createElement('audio', {
                             controls: true,
                             src: m.player1_audio_url,
@@ -622,7 +734,7 @@ export default function PlayerProfileScreen({
                       {m.player2_audio_url ? (
                         <View style={styles.audioBlock}>
                           <Text style={[styles.audioLabel, { color: '#A78BFA' }]}>
-                            🎙️ Bản thu {m.player2_name}:
+                            {isVi ? `🎙️ Bản thu ${m.player2_name}:` : `🎙️ ${m.player2_name} Recording:`}
                           </Text>
                           {React.createElement('audio', {
                             controls: true,
@@ -632,8 +744,8 @@ export default function PlayerProfileScreen({
                         </View>
                       ) : null}
 
-                      {m.ai_feedback?.vi ? (
-                        <Text style={styles.aiNote}>💬 {m.ai_feedback.vi}</Text>
+                      {feedbackDisplay ? (
+                        <Text style={styles.aiNote}>💬 {feedbackDisplay}</Text>
                       ) : null}
                     </View>
                   );

@@ -270,6 +270,7 @@ export default function App() {
 
         {activeRoute === 'EVENTS' && (
           <EventsGalleryScreen
+            lang={appLang}
             onBack={() => setActiveRoute('ECOSYSTEM')}
             onEnterTournamentStage={(tourney) => {
               setSelectedTournament(tourney);
@@ -303,6 +304,7 @@ export default function App() {
 
         {activeRoute === 'PROFILE' && (
           <PlayerProfileScreen
+            lang={appLang}
             initialStudentCode={profileStudentCode}
             onBack={() => setActiveRoute('ECOSYSTEM')}
             onNavigateEvents={() => setActiveRoute('EVENTS')}

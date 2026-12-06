@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { supabase } from '../../utils/supabase';
 import { TournamentItem } from '../tournament-core/ArenaHubScreen';
+import { AppLang, getBilingualText } from '../i18n/translations';
 
 export interface ArenaPhotoItem {
   id: string;
@@ -26,6 +27,7 @@ export interface ArenaPhotoItem {
 }
 
 interface Props {
+  lang?: AppLang;
   onBack: () => void;
   onEnterTournamentStage: (tournament: TournamentItem) => void;
 }
@@ -44,27 +46,27 @@ const INITIAL_DEMO_PHOTOS: ArenaPhotoItem[] = [
     tourTitle: 'VipeSpeak CEFR Open Championship 2026',
     uploaderName: 'Nguyễn Minh Khang',
     studentCode: '2685014',
-    caption: 'Check-in vòng bảng Đấu trường Tranh biện Debate B2',
+    caption: 'Debate B2 group stage check-in • VipeSpeak Arena',
     imageUrl: 'https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=900&q=80',
     createdAt: '2026-11-23T08:30:00Z',
   },
   {
     id: 'photo-demo-2',
     status: 'APPROVED',
-    tourTitle: 'Đấu Trường Nhập Vai Roleplay K4',
+    tourTitle: 'Workplace Roleplay Arena K4',
     uploaderName: 'Trần Thảo Vy',
     studentCode: '2685029',
-    caption: 'Cặp đôi hoàn thành xuất sắc trạm Roleplay tình huống công sở',
+    caption: 'Duo completed workplace communication Roleplay challenge',
     imageUrl: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=900&q=80',
     createdAt: '2026-11-22T14:20:00Z',
   },
   {
     id: 'photo-demo-3',
     status: 'APPROVED',
-    tourTitle: 'Ngày Hội Khảo Thí Tiếng Anh AI • SPEAK-ID',
-    uploaderName: 'BTC VipeSpeak Arena',
-    studentCode: 'TEACHER',
-    caption: 'Trao chứng nhận năng lực nói chuẩn CEFR có mã QR xác thực',
+    tourTitle: 'AI English Speaking Benchmark Day • SPEAK-ID',
+    uploaderName: 'VipeSpeak Organizers',
+    studentCode: 'INSTRUCTOR',
+    caption: 'CEFR Speaking Benchmark Reports with QR verification',
     imageUrl: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=900&q=80',
     createdAt: '2026-11-21T16:45:00Z',
   },
@@ -119,7 +121,7 @@ function compressImageSourceToBlob(
             canvas.width = 0;
             canvas.height = 0;
             if (blob) resolve({ blob, dataUrl });
-            else reject(new Error('Không thể nén ảnh'));
+            else reject(new Error('Image compression failed'));
           },
           'image/jpeg',
           quality
@@ -133,7 +135,9 @@ function compressImageSourceToBlob(
   });
 }
 
-export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: Props) {
+export default function EventsGalleryScreen({ lang = 'vi', onBack, onEnterTournamentStage }: Props) {
+  const isVi = lang === 'vi';
+
   const [tournaments, setTournaments] = useState<TournamentItem[]>([]);
   const [customPosterMap, setCustomPosterMap] = useState<Record<string, string>>({});
   const [approvedPhotos, setApprovedPhotos] = useState<ArenaPhotoItem[]>(INITIAL_DEMO_PHOTOS);
@@ -149,7 +153,7 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
   const [isVerifyingPin, setIsVerifyingPin] = useState<boolean>(false);
 
   const [eventTitleInput, setEventTitleInput] = useState<string>('');
-  const [eventOrgInput, setEventOrgInput] = useState<string>('Khoa Ngoại Ngữ • VipeSpeak Lab');
+  const [eventOrgInput, setEventOrgInput] = useState<string>('Foreign Languages Dept • VipeSpeak Lab');
   const [eventModeInput, setEventModeInput] = useState<'SOLO' | 'RELAY' | 'ROLEPLAY' | 'DEBATE'>('DEBATE');
   const [eventCefrInput, setEventCefrInput] = useState<string>('B1');
   const [posterPreviewUrl, setPosterPreviewUrl] = useState<string>('');
@@ -205,8 +209,8 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
       const { data: urlObj } = supabase!.storage.from('submissions').getPublicUrl(fullPath);
       const parts = fileObj.name.replace(/\.[^/.]+$/, '').split('__');
       const code = safeDecodeLabel(parts[1] || '', 'SPEAK-ID');
-      const name = safeDecodeLabel(parts[2] || '', 'Thí sinh Arena');
-      const cap = safeDecodeLabel(parts[3] || '', 'Khoảnh khắc thi đấu VipeSpeak Arena');
+      const name = safeDecodeLabel(parts[2] || '', 'Arena Competitor');
+      const cap = safeDecodeLabel(parts[3] || '', 'VipeSpeak Arena Live Moment');
       return {
         id: fileObj.id || fullPath,
         storagePath: fullPath,
@@ -286,26 +290,39 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
     const cleanName = uploaderName.trim();
 
     if (!cleanCode || !cleanName) {
-      setStudioNotice('⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số sinh viên (MSSV) trước khi chụp/tải ảnh!');
+      setStudioNotice(
+        isVi
+          ? '⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số sinh viên (MSSV) trước khi chụp/tải ảnh!'
+          : '⚠️ Please enter your Full Name and Student ID before capturing/uploading photos!'
+      );
       return;
     }
 
     if (sources.length > 3) {
-      setStudioNotice('⚠️ Để tránh quá tải, mỗi lần chỉ được tải lên tối đa 3 ảnh.');
+      setStudioNotice(
+        isVi
+          ? '⚠️ Để tránh quá tải, mỗi lần chỉ được tải lên tối đa 3 ảnh.'
+          : '⚠️ Maximum 3 photos per upload batch.'
+      );
       return;
     }
 
     persistUploaderIdentity(cleanName, cleanCode);
 
-    const cleanCaption = photoCaption.trim() || 'Khoảnh khắc thi đấu tại VipeSpeak Arena';
+    const cleanCaption =
+      photoCaption.trim() || (isVi ? 'Khoảnh khắc thi đấu tại VipeSpeak Arena' : 'VipeSpeak Arena Live Moment');
     const targetFolder = isModeratorUnlocked ? 'gallery/approved' : 'gallery/pending';
     const targetStatus: 'APPROVED' | 'PENDING' = isModeratorUnlocked ? 'APPROVED' : 'PENDING';
 
     setIsUploadingPhotos(true);
     setStudioNotice(
       isModeratorUnlocked
-        ? `⏳ Đang đăng trực tiếp ${sources.length} ảnh công khai (Quyền BTC/Giảng viên)...`
-        : `⏳ Đang nén & gửi ${sources.length} ảnh vào hàng chờ kiểm duyệt của BTC...`
+        ? isVi
+          ? `⏳ Đang đăng trực tiếp ${sources.length} ảnh công khai (Quyền BTC/Giảng viên)...`
+          : `⏳ Publishing ${sources.length} photo(s) directly to public gallery...`
+        : isVi
+        ? `⏳ Đang nén & gửi ${sources.length} ảnh vào hàng chờ kiểm duyệt của BTC...`
+        : `⏳ Compressing & submitting ${sources.length} photo(s) for moderator approval...`
     );
 
     try {
@@ -349,17 +366,27 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
 
       if (targetStatus === 'APPROVED') {
         setApprovedPhotos((prev) => [...newlyAdded, ...prev]);
-        setStudioNotice(`✅ Đã đăng công khai ${newlyAdded.length} ảnh lên Thư viện Sự kiện!`);
+        setStudioNotice(
+          isVi
+            ? `✅ Đã đăng công khai ${newlyAdded.length} ảnh lên Thư viện Sự kiện!`
+            : `✅ Published ${newlyAdded.length} photo(s) to the public gallery!`
+        );
       } else {
         setPendingPhotos((prev) => [...newlyAdded, ...prev]);
         setStudioNotice(
-          `✅ Đã chụp & gửi ${newlyAdded.length} ảnh! Ảnh của bạn đang hiển thị nhãn "CHỜ BTC DUYỆT" bên dưới.`
+          isVi
+            ? `✅ Đã chụp & gửi ${newlyAdded.length} ảnh! Ảnh của bạn đang hiển thị nhãn "CHỜ BTC DUYỆT" bên dưới.`
+            : `✅ Uploaded ${newlyAdded.length} photo(s)! Your photo is tagged "PENDING APPROVAL" below.`
         );
       }
 
       setPhotoCaption('');
     } catch (err: any) {
-      setStudioNotice(`❌ Lỗi tải ảnh: ${err?.message || 'Vui lòng thử lại'}`);
+      setStudioNotice(
+        isVi
+          ? `❌ Lỗi tải ảnh: ${err?.message || 'Vui lòng thử lại'}`
+          : `❌ Photo upload error: ${err?.message || 'Please try again'}`
+      );
     } finally {
       setIsUploadingPhotos(false);
     }
@@ -372,7 +399,11 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
 
   const openLiveCamera = async (targetFacing: 'user' | 'environment' = facingMode) => {
     if (!uploaderCode.trim() || !uploaderName.trim()) {
-      setStudioNotice('⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số sinh viên (MSSV) trước khi bật Camera!');
+      setStudioNotice(
+        isVi
+          ? '⚠️ Vui lòng nhập đầy đủ Họ tên và Mã số sinh viên (MSSV) trước khi bật Camera!'
+          : '⚠️ Please enter your Full Name and Student ID before opening the camera!'
+      );
       return;
     }
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
@@ -396,7 +427,11 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
         }
       }, 80);
     } catch {
-      setStudioNotice('ℹ️ Trình duyệt chưa cấp quyền WebRTC — vui lòng bấm nút màu vàng "📱 CAM ĐIỆN THOẠI" bên cạnh!');
+      setStudioNotice(
+        isVi
+          ? 'ℹ️ Trình duyệt chưa cấp quyền WebRTC — vui lòng bấm nút màu vàng "📱 CAM ĐIỆN THOẠI" bên cạnh!'
+          : 'ℹ️ WebRTC camera permission denied — please tap the yellow "📱 MOBILE CAM" button next to it!'
+      );
       cameraInputRef.current?.click();
     }
   };
@@ -434,7 +469,9 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
 
   const handleVerifyModeratorPin = async () => {
     if (!modPinInput.trim()) {
-      setStudioNotice('⚠️ Vui lòng nhập mã PIN Giảng viên / BTC.');
+      setStudioNotice(
+        isVi ? '⚠️ Vui lòng nhập mã PIN Giảng viên / BTC.' : '⚠️ Please enter the Instructor / Organizer PIN.'
+      );
       return;
     }
     setIsVerifyingPin(true);
@@ -448,13 +485,19 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
       if (data?.success) {
         setIsModeratorUnlocked(true);
         setModPinInput('');
-        setStudioNotice('🛡️ Đã xác thực thành công quyền Giảng viên / Ban Tổ Chức!');
+        setStudioNotice(
+          isVi
+            ? '🛡️ Đã xác thực thành công quyền Giảng viên / Ban Tổ Chức!'
+            : '🛡️ Instructor / Organizer Moderator privileges unlocked!'
+        );
       } else {
         setIsModeratorUnlocked(false);
-        setStudioNotice(`❌ ${data?.message || 'Sai mã PIN kiểm duyệt.'}`);
+        setStudioNotice(`❌ ${data?.message || (isVi ? 'Sai mã PIN kiểm duyệt.' : 'Invalid moderator PIN.')}`);
       }
     } catch {
-      setStudioNotice('❌ Không thể kết nối máy chủ xác thực PIN.');
+      setStudioNotice(
+        isVi ? '❌ Không thể kết nối máy chủ xác thực PIN.' : '❌ Unable to connect to PIN verification server.'
+      );
     } finally {
       setIsVerifyingPin(false);
     }
@@ -466,25 +509,33 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
       const { blob, dataUrl } = await compressImageSourceToBlob(fileList[0], 1000, 0.85);
       setPosterBlob(blob);
       setPosterPreviewUrl(dataUrl);
-      setStudioNotice('✔ Đã chọn ảnh Poster sự kiện sẵn sàng đăng.');
+      setStudioNotice(
+        isVi ? '✔ Đã chọn ảnh Poster sự kiện sẵn sàng đăng.' : '✔ Event poster image selected and ready.'
+      );
     } catch {
-      setStudioNotice('⚠️ Không thể đọc ảnh Poster.');
+      setStudioNotice(isVi ? '⚠️ Không thể đọc ảnh Poster.' : '⚠️ Could not read poster image.');
     }
   };
 
   const handlePublishEventWithPoster = async () => {
     if (!isModeratorUnlocked) {
-      setStudioNotice('🔒 Vui lòng xác thực Mã PIN Giảng viên / BTC để đăng sự kiện chính thức!');
+      setStudioNotice(
+        isVi
+          ? '🔒 Vui lòng xác thực Mã PIN Giảng viên / BTC để đăng sự kiện chính thức!'
+          : '🔒 Please verify Instructor / Organizer PIN before publishing official events!'
+      );
       return;
     }
     if (!eventTitleInput.trim()) {
-      setStudioNotice('⚠️ Vui lòng nhập Tên sự kiện / Giải đấu!');
+      setStudioNotice(isVi ? '⚠️ Vui lòng nhập Tên sự kiện / Giải đấu!' : '⚠️ Please enter the Event / Tournament Title!');
       return;
     }
     if (!supabase) return;
 
     setIsPublishingEvent(true);
-    setStudioNotice('⏳ Đang đăng sự kiện & lưu Poster lên hệ thống...');
+    setStudioNotice(
+      isVi ? '⏳ Đang đăng sự kiện & lưu Poster lên hệ thống...' : '⏳ Publishing event & saving poster...'
+    );
     try {
       const cleanTitle = eventTitleInput.trim();
       const { data: created, error } = await supabase
@@ -494,14 +545,14 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
             title: { vi: cleanTitle, en: `${cleanTitle} (${eventModeInput} • ${eventCefrInput})` },
             description: {
               vi: `Sự kiện khảo thí & thi đấu tiếng Anh chuẩn CEFR ${eventCefrInput} (${eventModeInput})`,
-              en: `Official CEFR ${eventCefrInput} ${eventModeInput} speaking event`,
+              en: `Official CEFR ${eventCefrInput} ${eventModeInput} speaking benchmark & tournament`,
             },
             mode: eventModeInput,
             cefr_level: eventCefrInput,
             venue_type: 'ONLINE',
             device_mode: 'SINGLE_DEVICE',
             status: 'LIVE',
-            organizer_name: eventOrgInput.trim() || 'BTC VipeSpeak Arena',
+            organizer_name: eventOrgInput.trim() || 'VipeSpeak Arena Organizers',
             currency: 'VND',
             platform_fee: 0,
             entry_fee_per_student: 0,
@@ -528,10 +579,18 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
         setEventTitleInput('');
         setPosterBlob(null);
         setPosterPreviewUrl('');
-        setStudioNotice(`✅ Đã xuất bản sự kiện "${cleanTitle}" thành công!`);
+        setStudioNotice(
+          isVi
+            ? `✅ Đã xuất bản sự kiện "${cleanTitle}" thành công!`
+            : `✅ Event "${cleanTitle}" published successfully!`
+        );
       }
     } catch (err: any) {
-      setStudioNotice(`❌ Lỗi đăng sự kiện: ${err?.message || 'Thử lại'}`);
+      setStudioNotice(
+        isVi
+          ? `❌ Lỗi đăng sự kiện: ${err?.message || 'Thử lại'}`
+          : `❌ Failed to publish event: ${err?.message || 'Please retry'}`
+      );
     } finally {
       setIsPublishingEvent(false);
     }
@@ -548,7 +607,7 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
       const newPath = `gallery/approved/${Date.now()}__${safeCode}__${safeName}__${safeCap}.jpg`;
 
       const imgRes = await fetch(photo.imageUrl);
-      if (!imgRes.ok) throw new Error('Không đọc được dữ liệu ảnh gốc');
+      if (!imgRes.ok) throw new Error(isVi ? 'Không đọc được dữ liệu ảnh gốc' : 'Could not fetch original image');
       const imgBlob = await imgRes.blob();
 
       const { error: upErr } = await supabase.storage.from('submissions').upload(newPath, imgBlob, {
@@ -572,9 +631,17 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
 
       setPendingPhotos((prev) => prev.filter((p) => (p.storagePath || p.id) !== itemKey));
       setApprovedPhotos((prev) => [approvedItem, ...prev]);
-      setStudioNotice(`✅ Đã duyệt hiển thị công khai ảnh của ${photo.uploaderName}!`);
+      setStudioNotice(
+        isVi
+          ? `✅ Đã duyệt hiển thị công khai ảnh của ${photo.uploaderName}!`
+          : `✅ Approved photo by ${photo.uploaderName} for public display!`
+      );
     } catch (err: any) {
-      setStudioNotice(`❌ Lỗi duyệt ảnh: ${err?.message || 'Thử lại'}`);
+      setStudioNotice(
+        isVi
+          ? `❌ Lỗi duyệt ảnh: ${err?.message || 'Thử lại'}`
+          : `❌ Error approving photo: ${err?.message || 'Please retry'}`
+      );
     } finally {
       setModeratingPath(null);
     }
@@ -591,9 +658,13 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
 
       setPendingPhotos((prev) => prev.filter((p) => (p.storagePath || p.id) !== itemKey));
       setApprovedPhotos((prev) => prev.filter((p) => (p.storagePath || p.id) !== itemKey));
-      setStudioNotice('🗑️ Đã xóa ảnh khỏi hệ thống!');
+      setStudioNotice(isVi ? '🗑️ Đã xóa ảnh khỏi hệ thống!' : '🗑️ Photo deleted from gallery!');
     } catch (err: any) {
-      setStudioNotice(`❌ Lỗi xóa ảnh: ${err?.message || 'Thử lại'}`);
+      setStudioNotice(
+        isVi
+          ? `❌ Lỗi xóa ảnh: ${err?.message || 'Thử lại'}`
+          : `❌ Error deleting photo: ${err?.message || 'Please retry'}`
+      );
     } finally {
       setModeratingPath(null);
     }
@@ -622,9 +693,13 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
               onBack();
             }}
           >
-            <Text style={styles.backText}>← TRANG CHỦ</Text>
+            <Text style={styles.backText}>{isVi ? '← TRANG CHỦ' : '← HOME'}</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>📅 SỰ KIỆN GIẢI ĐẤU & THƯ VIỆN ẢNH THỰC ĐỊA</Text>
+          <Text style={styles.headerTitle}>
+            {isVi
+              ? '📅 SỰ KIỆN GIẢI ĐẤU & THƯ VIỆN ẢNH THỰC ĐỊA'
+              : '📅 TOURNAMENT EVENTS & LIVE PHOTO GALLERY'}
+          </Text>
           <TouchableOpacity
             style={styles.uploadToggleBtn}
             onPress={() => {
@@ -633,7 +708,13 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
             }}
           >
             <Text style={styles.uploadToggleText}>
-              {showStudioPanel ? '✕ Đóng Cổng Đăng' : '📸 Đăng Ảnh / Quản Lý'}
+              {showStudioPanel
+                ? isVi
+                  ? '✕ Đóng Cổng Đăng'
+                  : '✕ Close Studio'
+                : isVi
+                ? '📸 Đăng Ảnh / Quản Lý'
+                : '📸 Upload / Manage'}
             </Text>
           </TouchableOpacity>
         </View>
@@ -644,12 +725,23 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
               <View style={styles.modAuthBar}>
                 <View style={{ flex: 1, minWidth: 220 }}>
                   <Text style={styles.modAuthTitle}>
-                    🛡️ {isModeratorUnlocked ? 'ĐÃ MỞ KHÓA QUYỀN GIẢNG VIÊN / BTC' : 'CHẾ ĐỘ THÍ SINH (ẢNH CHỜ DUYỆT)'}
+                    🛡️{' '}
+                    {isModeratorUnlocked
+                      ? isVi
+                        ? 'ĐÃ MỞ KHÓA QUYỀN GIẢNG VIÊN / BTC'
+                        : 'INSTRUCTOR / ORGANIZER MODERATOR UNLOCKED'
+                      : isVi
+                      ? 'CHẾ ĐỘ THÍ SINH (ẢNH CHỜ DUYỆT)'
+                      : 'PARTICIPANT MODE (PHOTOS QUEUED FOR APPROVAL)'}
                   </Text>
                   <Text style={styles.modAuthSub}>
                     {isModeratorUnlocked
-                      ? 'Ảnh bạn đăng sẽ hiển thị công khai ngay. Bạn có thể duyệt hoặc xóa ảnh bên dưới.'
-                      : 'Nhập Họ tên + MSSV rồi bấm "BẬT CAMERA CHỤP NGAY" hoặc "CAM ĐIỆN THOẠI" để check-in trực tiếp.'}
+                      ? isVi
+                        ? 'Ảnh bạn đăng sẽ hiển thị công khai ngay. Bạn có thể duyệt hoặc xóa ảnh bên dưới.'
+                        : 'Your uploaded photos appear publicly immediately. You can approve or remove queued photos below.'
+                      : isVi
+                      ? 'Nhập Họ tên + MSSV rồi bấm "BẬT CAMERA CHỤP NGAY" hoặc "CAM ĐIỆN THOẠI" để check-in trực tiếp.'
+                      : 'Enter your Name + Student ID, then tap "OPEN LIVE CAMERA" or "MOBILE CAM" to check in.'}
                   </Text>
                 </View>
 
@@ -658,14 +750,16 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                     style={styles.modLockBtn}
                     onPress={() => setIsModeratorUnlocked(false)}
                   >
-                    <Text style={styles.modLockBtnText}>🔒 Khóa quyền BTC</Text>
+                    <Text style={styles.modLockBtnText}>
+                      {isVi ? '🔒 Khóa quyền BTC' : '🔒 Lock Moderator'}
+                    </Text>
                   </TouchableOpacity>
                 ) : (
                   <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                     <TextInput
                       style={styles.modPinInput}
                       secureTextEntry
-                      placeholder="Nhập mã PIN Giáo viên / BTC..."
+                      placeholder={isVi ? 'Nhập mã PIN Giáo viên / BTC...' : 'Enter Instructor / BTC PIN...'}
                       placeholderTextColor="#64748B"
                       value={modPinInput}
                       onChangeText={setModPinInput}
@@ -679,7 +773,9 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                       {isVerifyingPin ? (
                         <ActivityIndicator color="#020617" size="small" />
                       ) : (
-                        <Text style={styles.modVerifyBtnText}>🔓 Xác Thực</Text>
+                        <Text style={styles.modVerifyBtnText}>
+                          {isVi ? '🔓 Xác Thực' : '🔓 Verify'}
+                        </Text>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -689,19 +785,21 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
               <View style={styles.studioGrid}>
                 <View style={styles.studioCard}>
                   <Text style={[styles.studioTitle, { color: '#7DD3FC' }]}>
-                    📸 1. Chụp Ảnh Qua Điện Thoại / Upload Ảnh Check-in
+                    {isVi
+                      ? '📸 1. Chụp Ảnh Qua Điện Thoại / Upload Ảnh Check-in'
+                      : '📸 1. Capture or Upload Check-in Photos'}
                   </Text>
                   <View style={styles.twoColRow}>
                     <TextInput
                       style={[styles.input, { flex: 1, minWidth: 160 }]}
-                      placeholder="Họ và tên (*)"
+                      placeholder={isVi ? 'Họ và tên (*)' : 'Full Name (*)'}
                       placeholderTextColor="#64748B"
                       value={uploaderName}
                       onChangeText={setUploaderName}
                     />
                     <TextInput
                       style={[styles.input, { flex: 1, minWidth: 130 }]}
-                      placeholder="MSSV / SPEAK-ID (*)"
+                      placeholder={isVi ? 'MSSV / SPEAK-ID (*)' : 'Student ID / SPEAK-ID (*)'}
                       placeholderTextColor="#64748B"
                       autoCapitalize="characters"
                       value={uploaderCode}
@@ -711,7 +809,11 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
 
                   <TextInput
                     style={styles.input}
-                    placeholder="Chú thích ảnh (VD: Check-in vòng bảng Debate B2)..."
+                    placeholder={
+                      isVi
+                        ? 'Chú thích ảnh (VD: Check-in vòng bảng Debate B2)...'
+                        : 'Photo caption (e.g., Debate B2 group stage check-in)...'
+                    }
                     placeholderTextColor="#64748B"
                     value={photoCaption}
                     onChangeText={setPhotoCaption}
@@ -754,19 +856,23 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                           style={[styles.cameraBtn, { backgroundColor: '#10B981' }]}
                           onPress={captureFromLiveCamera}
                         >
-                          <Text style={styles.cameraBtnText}>📸 CHỤP & GỬI NGAY</Text>
+                          <Text style={styles.cameraBtnText}>
+                            {isVi ? '📸 CHỤP & GỬI NGAY' : '📸 CAPTURE & SUBMIT'}
+                          </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={[styles.galleryPickBtn, { backgroundColor: '#38BDF8' }]}
                           onPress={() => openLiveCamera(facingMode === 'user' ? 'environment' : 'user')}
                         >
-                          <Text style={styles.galleryPickText}>🔄 ĐỔI CAM TRƯỚC/SAU</Text>
+                          <Text style={styles.galleryPickText}>
+                            {isVi ? '🔄 ĐỔI CAM TRƯỚC/SAU' : '🔄 FLIP CAMERA'}
+                          </Text>
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={[styles.rejectBtn, { paddingVertical: 11, paddingHorizontal: 12 }]}
                           onPress={stopLiveCamera}
                         >
-                          <Text style={styles.rejectBtnText}>✕ Đóng</Text>
+                          <Text style={styles.rejectBtnText}>{isVi ? '✕ Đóng' : '✕ Close'}</Text>
                         </TouchableOpacity>
                       </View>
                     </View>
@@ -778,7 +884,9 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                       disabled={isUploadingPhotos}
                       onPress={() => openLiveCamera('user')}
                     >
-                      <Text style={styles.cameraBtnText}>📷 BẬT CAMERA CHỤP NGAY</Text>
+                      <Text style={styles.cameraBtnText}>
+                        {isVi ? '📷 BẬT CAMERA CHỤP NGAY' : '📷 OPEN LIVE CAMERA'}
+                      </Text>
                     </TouchableOpacity>
 
                     {Platform.OS === 'web' && (
@@ -802,7 +910,7 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                           position: 'relative',
                         }}
                       >
-                        📱 CAM ĐIỆN THOẠI
+                        {isVi ? '📱 CAM ĐIỆN THOẠI' : '📱 MOBILE CAM'}
                         <input
                           ref={cameraInputRef}
                           type="file"
@@ -822,7 +930,9 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                       disabled={isUploadingPhotos}
                       onPress={() => galleryInputRef.current?.click()}
                     >
-                      <Text style={styles.galleryPickText}>🖼️ CHỌN ẢNH CÓ SẴN</Text>
+                      <Text style={styles.galleryPickText}>
+                        {isVi ? '🖼️ CHỌN ẢNH CÓ SẴN' : '🖼️ CHOOSE FROM GALLERY'}
+                      </Text>
                     </TouchableOpacity>
                   </View>
 
@@ -832,18 +942,26 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                 {isModeratorUnlocked && (
                   <View style={styles.studioCard}>
                     <Text style={styles.studioTitle}>
-                      🏆 2. Đăng Sự Kiện Giải Đấu & Poster (BTC / Giáo Viên)
+                      {isVi
+                        ? '🏆 2. Đăng Sự Kiện Giải Đấu & Poster (BTC / Giáo Viên)'
+                        : '🏆 2. Publish Tournament Event & Poster (Moderator)'}
                     </Text>
                     <TextInput
                       style={styles.input}
-                      placeholder="Tên sự kiện / Kỳ thi (VD: Chung kết Tranh biện B2)..."
+                      placeholder={
+                        isVi
+                          ? 'Tên sự kiện / Kỳ thi (VD: Chung kết Tranh biện B2)...'
+                          : 'Event / Exam Title (e.g., B2 Debate Finals)...'
+                      }
                       placeholderTextColor="#64748B"
                       value={eventTitleInput}
                       onChangeText={setEventTitleInput}
                     />
                     <TextInput
                       style={styles.input}
-                      placeholder="Đơn vị tổ chức / Giáo viên phụ trách..."
+                      placeholder={
+                        isVi ? 'Đơn vị tổ chức / Giáo viên phụ trách...' : 'Organizer / Lead Instructor...'
+                      }
                       placeholderTextColor="#64748B"
                       value={eventOrgInput}
                       onChangeText={setEventOrgInput}
@@ -887,8 +1005,12 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                     >
                       <Text style={styles.posterPickText}>
                         {posterPreviewUrl
-                          ? '✅ Đã chọn ảnh Poster sự kiện (Bấm để đổi)'
-                          : '🖼️ Chọn ảnh Poster sự kiện (JPG/PNG)'}
+                          ? isVi
+                            ? '✅ Đã chọn ảnh Poster sự kiện (Bấm để đổi)'
+                            : '✅ Event poster selected (Tap to change)'
+                          : isVi
+                          ? '🖼️ Chọn ảnh Poster sự kiện (JPG/PNG)'
+                          : '🖼️ Select Event Poster Image (JPG/PNG)'}
                       </Text>
                     </TouchableOpacity>
 
@@ -900,7 +1022,9 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                       {isPublishingEvent ? (
                         <ActivityIndicator color="#020617" />
                       ) : (
-                        <Text style={styles.publishEventBtnText}>🚀 ĐĂNG SỰ KIỆN & LƯU POSTER</Text>
+                        <Text style={styles.publishEventBtnText}>
+                          {isVi ? '🚀 ĐĂNG SỰ KIỆN & LƯU POSTER' : '🚀 PUBLISH EVENT & SAVE POSTER'}
+                        </Text>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -910,10 +1034,14 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
               {isModeratorUnlocked && (
                 <View style={styles.pendingQueueBox}>
                   <Text style={styles.pendingQueueTitle}>
-                    ⏳ HÀNG CHỜ KIỂM DUYỆT ẢNH THÍ SINH ({pendingPhotos.length})
+                    {isVi
+                      ? `⏳ HÀNG CHỜ KIỂM DUYỆT ẢNH THÍ SINH (${pendingPhotos.length})`
+                      : `⏳ PARTICIPANT PHOTO APPROVAL QUEUE (${pendingPhotos.length})`}
                   </Text>
                   {pendingPhotos.length === 0 ? (
-                    <Text style={styles.pendingEmpty}>Không có ảnh nào đang chờ duyệt.</Text>
+                    <Text style={styles.pendingEmpty}>
+                      {isVi ? 'Không có ảnh nào đang chờ duyệt.' : 'No photos currently awaiting approval.'}
+                    </Text>
                   ) : (
                     <View style={styles.photoGrid}>
                       {pendingPhotos.map((p) => {
@@ -941,14 +1069,18 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                                   disabled={moderatingPath === itemKey}
                                   onPress={() => handleApprovePhoto(p)}
                                 >
-                                  <Text style={styles.approveBtnText}>✅ Duyệt</Text>
+                                  <Text style={styles.approveBtnText}>
+                                    {isVi ? '✅ Duyệt' : '✅ Approve'}
+                                  </Text>
                                 </TouchableOpacity>
                                 <TouchableOpacity
                                   style={styles.rejectBtn}
                                   disabled={moderatingPath === itemKey}
                                   onPress={() => handleRejectDeletePhoto(p)}
                                 >
-                                  <Text style={styles.rejectBtnText}>🗑️ Xóa</Text>
+                                  <Text style={styles.rejectBtnText}>
+                                    {isVi ? '🗑️ Xóa' : '🗑️ Delete'}
+                                  </Text>
                                 </TouchableOpacity>
                               </View>
                             </View>
@@ -972,10 +1104,10 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
             <View style={styles.filterRow}>
               {(
                 [
-                  { key: 'ALL', label: 'Tất cả sự kiện' },
-                  { key: 'LIVE', label: '🔴 Đang diễn ra' },
-                  { key: 'UPCOMING', label: '📅 Sắp tới' },
-                  { key: 'ENDED', label: '✅ Đã kết thúc' },
+                  { key: 'ALL', labelVi: 'Tất cả sự kiện', labelEn: 'All Events' },
+                  { key: 'LIVE', labelVi: '🔴 Đang diễn ra', labelEn: '🔴 Live Now' },
+                  { key: 'UPCOMING', labelVi: '📅 Sắp tới', labelEn: '📅 Upcoming' },
+                  { key: 'ENDED', labelVi: '✅ Đã kết thúc', labelEn: '✅ Ended' },
                 ] as const
               ).map((st) => (
                 <TouchableOpacity
@@ -984,7 +1116,7 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                   onPress={() => setStatusFilter(st.key)}
                 >
                   <Text style={[styles.chipText, statusFilter === st.key && styles.chipTextActive]}>
-                    {st.label}
+                    {isVi ? st.labelVi : st.labelEn}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -1003,7 +1135,11 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
             </View>
           </View>
 
-          <Text style={styles.sectionHeading}>🏆 CÁC SỰ KIỆN & GIẢI ĐẤU ĐANG MỞ ({filteredTournaments.length})</Text>
+          <Text style={styles.sectionHeading}>
+            {isVi
+              ? `🏆 CÁC SỰ KIỆN & GIẢI ĐẤU ĐANG MỞ (${filteredTournaments.length})`
+              : `🏆 ACTIVE TOURNAMENTS & EVENTS (${filteredTournaments.length})`}
+          </Text>
 
           {loading ? (
             <ActivityIndicator size="large" color="#10B981" style={{ marginVertical: 20 }} />
@@ -1013,8 +1149,7 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                 const st = String(tourney.status || 'LIVE').toUpperCase();
                 const fallbackPoster = DEFAULT_POSTERS[tourney.mode] || DEFAULT_POSTERS.SOLO;
                 const posterUri = customPosterMap[tourney.id] || fallbackPoster;
-                const titleText =
-                  typeof tourney.title === 'object' ? tourney.title.vi || tourney.title.en : String(tourney.title);
+                const titleText = getBilingualText(tourney.title, lang);
 
                 return (
                   <View key={tourney.id} style={styles.tourCard}>
@@ -1041,7 +1176,17 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                         ]}
                       >
                         <Text style={styles.statusBadgeText}>
-                          {st === 'LIVE' ? '🔴 ĐANG DIỄN RA' : st === 'ENDED' ? 'KẾT THÚC' : '📅 SẮP TỚI'}
+                          {st === 'LIVE'
+                            ? isVi
+                              ? '🔴 ĐANG DIỄN RA'
+                              : '🔴 LIVE'
+                            : st === 'ENDED'
+                            ? isVi
+                              ? 'KẾT THÚC'
+                              : 'ENDED'
+                            : isVi
+                            ? '📅 SẮP TỚI'
+                            : '📅 UPCOMING'}
                         </Text>
                       </View>
                     </View>
@@ -1066,7 +1211,9 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                           onEnterTournamentStage(tourney);
                         }}
                       >
-                        <Text style={styles.joinTourBtnText}>⚔️ VÀO THI ĐẤU NGAY ➔</Text>
+                        <Text style={styles.joinTourBtnText}>
+                          {isVi ? '⚔️ VÀO THI ĐẤU NGAY ➔' : '⚔️ ENTER STAGE NOW ➔'}
+                        </Text>
                       </TouchableOpacity>
                     </View>
                   </View>
@@ -1079,17 +1226,23 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
             <View style={styles.galleryTopBar}>
               <View>
                 <Text style={styles.galleryTitle}>
-                  📷 THƯ VIỆN HÌNH ẢNH CHECK-IN & KHOẢNH KHẮC ĐẤU TRƯỜNG ({visibleGalleryPhotos.length})
+                  {isVi
+                    ? `📷 THƯ VIỆN HÌNH ẢNH CHECK-IN & KHOẢNH KHẮC ĐẤU TRƯỜNG (${visibleGalleryPhotos.length})`
+                    : `📷 CHECK-IN PHOTO GALLERY & ARENA MOMENTS (${visibleGalleryPhotos.length})`}
                 </Text>
                 <Text style={styles.gallerySub}>
-                  Ảnh công khai đã qua kiểm duyệt của BTC & Giáo viên • Bấm vào ảnh để phóng to
+                  {isVi
+                    ? 'Ảnh công khai đã qua kiểm duyệt của BTC & Giáo viên • Bấm vào ảnh để phóng to'
+                    : 'Moderator-approved public snapshots • Tap any photo to enlarge'}
                 </Text>
               </View>
               <TouchableOpacity
                 style={styles.quickCameraChip}
                 onPress={() => setShowStudioPanel(true)}
               >
-                <Text style={styles.quickCameraChipText}>📸 Gửi Ảnh Check-in</Text>
+                <Text style={styles.quickCameraChipText}>
+                  {isVi ? '📸 Gửi Ảnh Check-in' : '📸 Submit Check-in Photo'}
+                </Text>
               </TouchableOpacity>
             </View>
 
@@ -1108,7 +1261,9 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                       )}
                       {p.status === 'PENDING' && (
                         <View style={styles.pendingOverlayTag}>
-                          <Text style={styles.pendingOverlayText}>⏳ CHỜ BTC DUYỆT</Text>
+                          <Text style={styles.pendingOverlayText}>
+                            {isVi ? '⏳ CHỜ BTC DUYỆT' : '⏳ PENDING APPROVAL'}
+                          </Text>
                         </View>
                       )}
                     </View>
@@ -1127,7 +1282,9 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                       style={styles.modDeleteStrip}
                       onPress={() => handleRejectDeletePhoto(p)}
                     >
-                      <Text style={styles.modDeleteStripText}>🗑️ Xóa ảnh này (BTC)</Text>
+                      <Text style={styles.modDeleteStripText}>
+                        {isVi ? '🗑️ Xóa ảnh này (BTC)' : '🗑️ Remove Photo (Moderator)'}
+                      </Text>
                     </TouchableOpacity>
                   )}
                 </View>
@@ -1144,7 +1301,7 @@ export default function EventsGalleryScreen({ onBack, onEnterTournamentStage }: 
                   🪪 {lightboxPhoto.uploaderName} ({lightboxPhoto.studentCode})
                 </Text>
                 <TouchableOpacity onPress={() => setLightboxPhoto(null)}>
-                  <Text style={styles.lightboxClose}>✕ Đóng</Text>
+                  <Text style={styles.lightboxClose}>{isVi ? '✕ Đóng' : '✕ Close'}</Text>
                 </TouchableOpacity>
               </View>
               {/* @ts-ignore */}
