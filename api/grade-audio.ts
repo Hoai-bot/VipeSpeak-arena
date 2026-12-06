@@ -12,6 +12,7 @@ export interface PhoneticTrapRule {
   trapKeywords: string[];
   scoreCap: number;
   feedbackVi: string;
+  feedbackEn: string;
 }
 
 export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
@@ -21,13 +22,15 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
     trapKeywords: ['alive', 'life', 'line', 'live stream', 'live music'],
     scoreCap: 65,
     feedbackVi: '⚠️ Chú ý: Từ "live" trong bài tập này là động từ, phát âm âm ngắn là /lɪv/ (như "lip"), không phát âm là /laɪv/ (như trong "livestream"). Hãy thử lại!',
+    feedbackEn: '⚠️ Note: "live" here is a verb pronounced with a short /ɪ/ sound (/lɪv/, like "lip"), not /laɪv/ (as in "livestream"). Please try again!',
   },
   {
     id: 'vine_fine_short_vowel',
     pair: ['vine', 'fine'],
     trapKeywords: ['vin', 'fin', 'thin', 'pin', 'been', 'win'],
     scoreCap: 65,
-    feedbackVi: '⚠️ Chú ý: Cặp từ "vine - fine" có nguyên âm đôi /aɪ/ (đọc là /vaɪn/ và /faɪn/). Bạn vừa phát âm thành âm ngắn /vɪn/ - /fɪn/ ("vin fin"). Hãy mở rộng khẩu hình và kéo dài âm /aɪ/ nhé!',
+    feedbackVi: '⚠️ Chú ý: Cặp từ "vine - fine" có nguyên âm đôi /aɪ/ (đọc là /vaɪn/ và /faɪn/). Bạn vừa phát âm thành âm ngắn /vɪn/ - /fɪn/. Hãy mở rộng khẩu hình và kéo dài âm /aɪ/ nhé!',
+    feedbackEn: '⚠️ Note: "vine" and "fine" use the diphthong /aɪ/ (/vaɪn/ and /faɪn/), not the short vowel /ɪ/ (/vɪn/ - /fɪn/). Open your mouth wider and glide into /aɪ/.',
   },
   {
     id: 'vine_fine_french_suffix',
@@ -37,7 +40,8 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
       'venice', 'finer', 'vener', 'vi ne', 'phi ne'
     ],
     scoreCap: 60,
-    feedbackVi: '⚠️ Chú ý: Đuôi "-e" trong "vine" và "fine" là âm câm! Từ này chỉ có 1 âm tiết, phát âm là /vaɪn/ và /faɪn/ (không đọc tách thành 2 âm tiết "vi-nê / phi-nê"). Hãy ngắt dứt khoát ở âm cuối /n/ nhé!',
+    feedbackVi: '⚠️ Chú ý: Đuôi "-e" trong "vine" và "fine" là âm câm! Từ này chỉ có 1 âm tiết, phát âm là /vaɪn/ và /faɪn/ (không đọc tách thành 2 âm tiết). Hãy ngắt dứt khoát ở âm cuối /n/ nhé!',
+    feedbackEn: '⚠️ Note: The final "-e" in "vine" and "fine" is silent! Pronounce each as a single syllable (/vaɪn/ and /faɪn/), ending crisply on /n/.',
   },
   {
     id: 'sheep_ship_confusion',
@@ -45,6 +49,7 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
     trapKeywords: ['shit', 'cheap', 'chip'],
     scoreCap: 65,
     feedbackVi: '⚠️ Chú ý: Phân biệt rõ âm /iː/ kéo dài môi dẹt trong "sheep" và âm /ɪ/ ngắn dứt khoát trong "ship".',
+    feedbackEn: '⚠️ Note: Clearly contrast the long tense vowel /iː/ in "sheep" with the short lax vowel /ɪ/ in "ship".',
   },
   {
     id: 'bed_bad_confusion',
@@ -52,6 +57,7 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
     trapKeywords: ['bat', 'bet', 'back'],
     scoreCap: 65,
     feedbackVi: '⚠️ Chú ý: "bed" có nguyên âm /e/ mở vừa phải, còn "bad" có nguyên âm bẹt /æ/ hạ cằm sâu.',
+    feedbackEn: '⚠️ Note: "bed" uses the mid-front vowel /e/, whereas "bad" uses the open-front vowel /æ/ with a lower jaw drop.',
   },
   {
     id: 'think_sink_dental',
@@ -59,6 +65,7 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
     trapKeywords: ['thing', 'sing', 'tin', 'sin'],
     scoreCap: 65,
     feedbackVi: '⚠️ Chú ý: Âm /θ/ trong "think" cần đặt đầu lưỡi giữa hai hàm răng và thổi hơi, tránh phát âm thành /s/ ("sink") hoặc /t/ ("tin").',
+    feedbackEn: '⚠️ Note: For /θ/ in "think", place your tongue tip lightly between your teeth and blow air rather than substituting /s/ ("sink") or /t/ ("tin").',
   },
   {
     id: 'lead_read_confusion',
@@ -68,7 +75,8 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
       'led rid', 'red rid', 'let read', 'let rid'
     ],
     scoreCap: 65,
-    feedbackVi: '⚠️ Chú ý: Cả "lead" và "read" ở thì hiện tại đều có nguyên âm dài /iː/ (đọc là /liːd/ và /riːd/). Bạn vừa phát âm thành âm ngắn /led/ (như "led/chì") hoặc /rɪd/ ("rid"). Hãy căng môi cười và kéo dài âm /iː/ nhé!',
+    feedbackVi: '⚠️ Chú ý: Cả "lead" và "read" ở thì hiện tại đều có nguyên âm dài /iː/ (đọc là /liːd/ và /riːd/). Bạn vừa phát âm thành âm ngắn /led/ hoặc /rɪd/. Hãy kéo dài âm /iː/ nhé!',
+    feedbackEn: '⚠️ Note: Both "lead" (/liːd/) and "read" (/riːd/) in the present tense require the long /iː/ vowel rather than short /e/ or /ɪ/.',
   },
   {
     id: 'men_man_confusion',
@@ -77,7 +85,8 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
       'man man', 'men men', 'two man', 'a men'
     ],
     scoreCap: 65,
-    feedbackVi: '⚠️ Chú ý: Phân biệt rõ âm /e/ (trong "men" - mở hé miệng, kéo khóe môi) và âm /æ/ (trong "man" - hạ quai hàm sâu). AI hiện đang nghe cả hai từ thành cùng một âm!',
+    feedbackVi: '⚠️ Chú ý: Phân biệt rõ âm /e/ (trong "men") và âm /æ/ (trong "man" - hạ quai hàm sâu). AI hiện đang nghe cả hai từ thành cùng một âm!',
+    feedbackEn: '⚠️ Note: Contrast /e/ in "men" with /æ/ in "man" (drop your jaw lower for /æ/). Both words currently sound identical.',
   },
   {
     id: 'cat_cut_confusion',
@@ -86,7 +95,8 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
       'cat cat', 'cut cut', 'cot', 'caught'
     ],
     scoreCap: 65,
-    feedbackVi: '⚠️ Chú ý: Phân biệt rõ âm /æ/ (trong "cat" - bẹt khóe môi sang hai bên) và âm /ʌ/ (trong "cut" - miệng mở tự nhiên, thả lỏng hạ hàm dưới theo chiều dọc). AI hiện đang nghe cả hai từ thành cùng một âm!',
+    feedbackVi: '⚠️ Chú ý: Phân biệt rõ âm /æ/ (trong "cat") và âm /ʌ/ (trong "cut"). AI hiện đang nghe cả hai từ thành cùng một âm!',
+    feedbackEn: '⚠️ Note: Distinguish the front vowel /æ/ in "cat" from the central vowel /ʌ/ in "cut". Both currently sound like the same vowel.',
   },
   {
     id: 'zoo_sue_voicing',
@@ -95,7 +105,8 @@ export const PHONETIC_TRAPS: PhoneticTrapRule[] = [
       'sue sue', 'zoo zoo', 'so sue', 'sue zoo', 'zou', 'su'
     ],
     scoreCap: 65,
-    feedbackVi: '⚠️ Chú ý: Phân biệt rõ âm /z/ trong "zoo" (dây thanh quản RUNG mạnh ở cổ họng) và âm /s/ trong "sue" (âm gió không rung). Cả hai từ đều dùng nguyên âm dài /uː/ (đọc tròn môi kéo dài /zuː/ - /suː/, không đọc biến âm thành "zou" hay "sui").',
+    feedbackVi: '⚠️ Chú ý: Phân biệt rõ âm /z/ trong "zoo" (rung dây thanh quản) và âm /s/ trong "sue" (âm gió không rung), kết hợp nguyên âm dài /uː/.',
+    feedbackEn: '⚠️ Note: Contrast the voiced /z/ in "zoo" (vocal cord vibration) with the voiceless /s/ in "sue", keeping the long /uː/ vowel in both.',
   }
 ];
 
@@ -133,7 +144,6 @@ export function detectPhoneticTrap(
 
 // =========================================================================
 // 🎓 TRẦN ĐIỂM CHUẨN HÓA THEO ĐỘ KHÓ CẤP ĐỘ CEFR CỦA ĐỀ BÀI
-// (Mở khóa trần cho bài kiểm định đầu vào để người bản ngữ/C1-C2 đạt 90–100đ)
 // =========================================================================
 const CEFR_DIFFICULTY_CAP: Record<string, number> = {
   A1: 72,
@@ -255,15 +265,21 @@ async function analyzePhonemeLevelFromAudio(
   transcript: string,
   targetPrompt: string,
   cefrLevel: string,
-  geminiApiKey: string
+  geminiApiKey: string,
+  lang: 'vi' | 'en' = 'vi'
 ): Promise<PhonemeAssessmentResult | null> {
   if (!geminiApiKey || !audioBase64 || !transcript) return null;
 
+  const isEn = lang === 'en';
   try {
     const cleanTarget = targetPrompt
       .replace(/Mode\s*:\s*FREE_SPEECH/gi, '')
       .replace(/Level\s*:\s*[A-C][1-2]/gi, '')
       .trim();
+
+    const languageDirective = isEn
+      ? 'LANGUAGE RULE: Write "ipa_feedback_summary" and every "reason" strictly in clear, natural English (DO NOT use any Vietnamese).'
+      : 'LANGUAGE RULE: Write "ipa_feedback_summary" and every "reason" in concise, natural Vietnamese.';
 
     const promptText = `You are a calibrated Cambridge English Phonetics & Pronunciation Examiner assessing a speaker (baseline CEFR ${cefrLevel}).
 Listen carefully to the actual audio recording and evaluate the acoustic pronunciation, connected speech, stress, and intonation for the spoken words: "${transcript}"${cleanTarget ? ` (Target reference: "${cleanTarget}")` : ''}.
@@ -275,18 +291,19 @@ CALIBRATION RULES:
   2. VOWEL_QUALITY: Clear short/long vowel confusion (/ɪ/ vs /iː/, /æ/ vs /e/).
   3. CONSONANT_CLUSTER: Broken consonant clusters (/tr/, /st/, /θ/, /ð/, /ʃ/, /tʃ/).
   4. WORD_STRESS: Misplaced primary stress on multi-syllable words.
+- ${languageDirective}
 
 Return ONLY valid JSON:
 {
   "phoneme_accuracy_score": number_40_to_100,
-  "ipa_feedback_summary_vi": "Nhận xét ngắn gọn 1 câu bằng tiếng Việt về độ chuẩn âm vị, nối âm và trọng âm từ",
+  "ipa_feedback_summary": "1-sentence phonetic summary in the requested language",
   "phoneme_errors": [
     {
       "word": "exact_word_from_transcript",
       "expected_ipa": "/ipa/",
-      "actual_sound": "how_student_pronounced_it",
+      "actual_sound": "how_speaker_pronounced_it",
       "issue_type": "FINAL_CONSONANT | VOWEL_QUALITY | CONSONANT_CLUSTER | WORD_STRESS",
-      "reason_vi": "Giải thích lỗi âm vị bằng tiếng Việt kèm phiên âm IPA chuẩn"
+      "reason": "Clear explanation with IPA in the requested language"
     }
   ]
 }`;
@@ -326,7 +343,7 @@ Return ONLY valid JSON:
           expectedIpa: String(item.expected_ipa || '').trim(),
           actualSound: String(item.actual_sound || '').trim(),
           issueType: item.issue_type || 'VOWEL_QUALITY',
-          reasonVi: String(item.reason_vi || '').trim(),
+          reasonVi: String(item.reason || item.reason_vi || '').trim(),
         })).filter((e: PhonemeErrorItem) => e.word.length > 0)
       : [];
 
@@ -334,7 +351,7 @@ Return ONLY valid JSON:
       phonemeAccuracyScore: typeof parsed.phoneme_accuracy_score === 'number'
         ? Math.max(30, Math.min(100, Math.round(parsed.phoneme_accuracy_score)))
         : 78,
-      ipaFeedbackSummary: String(parsed.ipa_feedback_summary_vi || '').trim(),
+      ipaFeedbackSummary: String(parsed.ipa_feedback_summary || parsed.ipa_feedback_summary_vi || '').trim(),
       phonemeErrors: mappedErrors,
     };
   } catch {
@@ -348,7 +365,8 @@ async function transcribeAudioWithFallback(
   audioBase64: string,
   mimeType: string,
   groqKeys: string[],
-  geminiApiKey: string
+  geminiApiKey: string,
+  isEn: boolean = false
 ): Promise<TranscriptionMetadata> {
   const verbatimPrompt =
     'Transcribe strictly verbatim as spoken including filler words (uh, um, er, ah) and stutters. Do NOT auto-correct grammar, sentence fragments, wrong tenses, uncountable plurals, missing third-person singular -s/-es, missing past tense -ed, wrong past participles, missing prepositions/articles, or mispronounced words.';
@@ -425,12 +443,10 @@ async function transcribeAudioWithFallback(
       const status = whisperResponse.status;
       lastGroqError = await whisperResponse.text();
       if (status === 429 || status >= 500) {
-        console.warn(`Groq Whisper key #${idx + 1} hit HTTP ${status}, rotating to next key...`);
         continue;
       }
     } catch (err: any) {
       lastGroqError = err?.message || 'Network/Timeout error on Groq Whisper';
-      console.warn(`Groq Whisper key #${idx + 1} exception/timeout, rotating...`, err);
     }
   }
 
@@ -491,7 +507,11 @@ async function transcribeAudioWithFallback(
     }
   }
 
-  throw new Error(`Tất cả máy chủ nhận diện giọng nói đang quá tải (${lastGroqError || '429/503'}). Vui lòng thử lại sau vài giây.`);
+  throw new Error(
+    isEn
+      ? `All speech recognition servers are currently busy (${lastGroqError || '429/503'}). Please try again in a few seconds.`
+      : `Tất cả máy chủ nhận diện giọng nói đang quá tải (${lastGroqError || '429/503'}). Vui lòng thử lại sau vài giây.`
+  );
 }
 
 // =========================================================================
@@ -505,7 +525,6 @@ interface CefrWpmBenchmark {
 }
 
 function getCefrWpmBenchmark(cefrLevel: string): CefrWpmBenchmark {
-  // Mức từ kỳ vọng thực tế cho lượt nói 25–45 giây (không ép nói dài dòng lê thê)
   if (cefrLevel === 'A1' || cefrLevel === 'A2') {
     return { minAcceptable: 55, idealLow: 75, idealHigh: 130, targetMinWords: 22 };
   }
@@ -541,7 +560,8 @@ function analyzeSpeechDiagnostics(
   spokenWords: string[],
   targetPrompt: string,
   meta: TranscriptionMetadata,
-  cefrLevel: string
+  cefrLevel: string,
+  isEn: boolean = false
 ): AdvancedSpeechDiagnostics {
   const fillerSet = new Set(['uh', 'um', 'er', 'ah', 'erm', 'hmm', 'uhm']);
   let fillerCount = 0;
@@ -617,7 +637,6 @@ function analyzeSpeechDiagnostics(
   const ttrRatio = contentTokens.length > 0 ? uniqueContentTokens.size / contentTokens.length : 1;
   const ttrScore = Math.min(100, Math.max(45, Math.round(ttrRatio * 100)));
 
-  // Bao gồm cả từ nối học thuật lẫn từ nối giao tiếp tự nhiên của người bản ngữ
   const discourseMarkers = new Set([
     'furthermore', 'moreover', 'consequently', 'therefore', 'however', 'nevertheless',
     'although', 'whereas', 'despite', 'additionally', 'specifically', 'significantly',
@@ -639,19 +658,39 @@ function analyzeSpeechDiagnostics(
 
   const diagnosticNotes: string[] = [];
   if (isParroting) {
-    diagnosticNotes.push('⚠️ Bạn mới chỉ lặp lại câu hỏi đề bài hoặc chưa triển khai nội dung trả lời thực chất; hãy nêu rõ ý tưởng của riêng mình.');
+    diagnosticNotes.push(
+      isEn
+        ? '⚠️ You mostly repeated the prompt question instead of expressing your own ideas. Please state your original response clearly.'
+        : '⚠️ Bạn mới chỉ lặp lại câu hỏi đề bài hoặc chưa triển khai nội dung trả lời thực chất; hãy nêu rõ ý tưởng của riêng mình.'
+    );
   }
   if (disfluencyRatio > 0.14 && (fillerCount + stutterCount) >= 3) {
-    diagnosticNotes.push(`Có ${fillerCount + stutterCount} lần dùng từ đệm ("uh/um") hoặc lặp từ vấp, làm giảm độ trôi chảy.`);
+    diagnosticNotes.push(
+      isEn
+        ? `Detected ${fillerCount + stutterCount} filler words ("uh/um") or hesitations, slightly reducing fluency.`
+        : `Có ${fillerCount + stutterCount} lần dùng từ đệm ("uh/um") hoặc lặp từ vấp, làm giảm độ trôi chảy.`
+    );
   }
   if (isTooSlow && wpm !== null) {
-    diagnosticNotes.push(`Tốc độ nói còn chậm (${wpm} từ/phút, chuẩn ${cefrLevel} là ${wpmBenchmark.idealLow}–${wpmBenchmark.idealHigh} từ/phút).`);
+    diagnosticNotes.push(
+      isEn
+        ? `Speaking pace is relatively slow (${wpm} WPM; target for ${cefrLevel} is ${wpmBenchmark.idealLow}–${wpmBenchmark.idealHigh} WPM).`
+        : `Tốc độ nói còn chậm (${wpm} từ/phút, chuẩn ${cefrLevel} là ${wpmBenchmark.idealLow}–${wpmBenchmark.idealHigh} từ/phút).`
+    );
   }
   if (hasLongPause) {
-    diagnosticNotes.push(`Có khoảng ngập ngừng dài (${meta.maxPauseSec.toFixed(1)}s) giữa câu.`);
+    diagnosticNotes.push(
+      isEn
+        ? `Noticeable mid-speech pause (${meta.maxPauseSec.toFixed(1)}s) detected.`
+        : `Có khoảng ngập ngừng dài (${meta.maxPauseSec.toFixed(1)}s) giữa câu.`
+    );
   }
   if (isMumbledOrNoisy) {
-    diagnosticNotes.push('Âm thanh thu được hơi nhỏ/lầm bầm hoặc có tạp âm, cần phát âm tròn vành rõ chữ hơn.');
+    diagnosticNotes.push(
+      isEn
+        ? 'Audio signal was faint or noisy; try speaking closer and clearer into the microphone.'
+        : 'Âm thanh thu được hơi nhỏ/lầm bầm hoặc có tạp âm, cần phát âm tròn vành rõ chữ hơn.'
+    );
   }
 
   return {
@@ -700,18 +739,25 @@ export function evaluateProsodyScore(
   referencePitch: number[],
   diagnostics?: AdvancedSpeechDiagnostics,
   phonemeScore?: number | null,
-  acousticBonus: number = 10
+  acousticBonus: number = 10,
+  isEn: boolean = false
 ): { score: number; feedback: string } {
   if (studentPitch.length >= 5 && referencePitch.length >= 5) {
     const distance = computeDTWDistance(studentPitch, referencePitch);
     const prosodyScore = Math.max(35, Math.min(100, Math.round(100 - distance * 14)));
     let feedback = '';
     if (prosodyScore >= 85) {
-      feedback = '🌟 Ngữ điệu và trọng âm rất tự nhiên, bám sát ngữ điệu người bản xứ!';
+      feedback = isEn
+        ? '🌟 Very natural intonation and sentence stress, closely matching native prosody!'
+        : '🌟 Ngữ điệu và trọng âm rất tự nhiên, bám sát ngữ điệu người bản xứ!';
     } else if (prosodyScore >= 70) {
-      feedback = '👍 Ngữ điệu khá tốt. Cần chú ý nhấn giọng ở các từ khóa (Content Words) và lên/xuống giọng ở cuối câu.';
+      feedback = isEn
+        ? '👍 Good intonation. Focus on stressing key content words and natural pitch contours at clause boundaries.'
+        : '👍 Ngữ điệu khá tốt. Cần chú ý nhấn giọng ở các từ khóa (Content Words) và lên/xuống giọng ở cuối câu.';
     } else {
-      feedback = '⚠️ Giọng nói còn hơi đều đều (monotone). Hãy quan sát đường cong màu vàng và bắt chước độ lên xuống giọng của câu mẫu nhé!';
+      feedback = isEn
+        ? '⚠️ Pitch contour sounds somewhat flat (monotone). Vary your stress and pitch across key words.'
+        : '⚠️ Giọng nói còn hơi đều đều (monotone). Hãy quan sát đường cong màu vàng và bắt chước độ lên xuống giọng của câu mẫu nhé!';
     }
     return { score: prosodyScore, feedback };
   }
@@ -737,8 +783,8 @@ export function evaluateProsodyScore(
   return {
     score: clampedScore,
     feedback: clampedScore >= 85
-      ? 'Nhịp điệu và ngắt nghỉ câu tự nhiên, truyền cảm.'
-      : 'Ngữ điệu ở mức khá, cần nhấn trọng âm rõ hơn ở các từ khóa chính.',
+      ? (isEn ? 'Natural rhythm, pacing, and phrasing.' : 'Nhịp điệu và ngắt nghỉ câu tự nhiên, truyền cảm.')
+      : (isEn ? 'Fair prosody; emphasize primary content words more clearly.' : 'Ngữ điệu ở mức khá, cần nhấn trọng âm rõ hơn ở các từ khóa chính.'),
   };
 }
 
@@ -753,7 +799,7 @@ export interface TopicRelevanceResult {
   feedbackNote: string;
 }
 
-function evaluateTopicRelevance(transcript: string, targetPrompt: string): TopicRelevanceResult {
+function evaluateTopicRelevance(transcript: string, targetPrompt: string, isEn: boolean = false): TopicRelevanceResult {
   const metadataStopWords = new Set([
     'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'can', 'her', 'was', 'one', 'our',
     'out', 'what', 'about', 'with', 'that', 'this', 'from', 'they', 'have', 'which', 'their',
@@ -766,7 +812,7 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
     'present', 'presentation', 'recommend', 'recommendations', 'suggest', 'suggestions',
     'solution', 'solutions', 'another', 'group', 'groups', 'partner', 'classmates', 'team',
     'share', 'propose', 'ideas', 'ways', 'improve', 'improvement', 'problem', 'problems',
-    'habits', 'habit', 'experiences', 'experience', 'cefr', 'assessment', 'part', 'cohort'
+    'habits', 'habit', 'experiences', 'experience', 'cefr', 'assessment', 'part', 'cohort', 'stage'
   ]);
 
   const englishPromptOnly = targetPrompt
@@ -818,7 +864,6 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
   const lowerPromptOnly = englishPromptOnly.toLowerCase();
   const lowerTranscript = transcript.toLowerCase();
 
-  // Người bản ngữ thường dùng từ đồng nghĩa thay vì lặp lại từ khóa trong đề bài -> tránh đánh nhầm lạc đề
   const isSemanticDomainMatch =
     (lowerPromptOnly.includes('tool') || lowerPromptOnly.includes('website') || lowerPromptOnly.includes('digital') || lowerPromptOnly.includes('technology') || lowerPromptOnly.includes('ai')) &&
     /\b(youtube|google|chatgpt|dictionary|app|website|platform|software|online|video|learn|study|tool|ai|machine|human|skill)\b/.test(lowerTranscript);
@@ -833,7 +878,9 @@ function evaluateTopicRelevance(transcript: string, targetPrompt: string): Topic
       relevanceScore: 20,
       matchedKeywords,
       missingKeywords,
-      feedbackNote: `⚠️ SAI LỆCH CHỦ ĐỀ: Nội dung bài nói chưa bám sát yêu cầu đề bài (thiếu trọng tâm: ${expectedList}).`,
+      feedbackNote: isEn
+        ? `⚠️ OFF-TOPIC RESPONSE: Your answer did not directly address the prompt focus (missing key concepts: ${expectedList}).`
+        : `⚠️ SAI LỆCH CHỦ ĐỀ: Nội dung bài nói chưa bám sát yêu cầu đề bài (thiếu trọng tâm: ${expectedList}).`,
     };
   }
 
@@ -896,7 +943,8 @@ function hasSentenceMainVerb(spokenWords: string[]): boolean {
 
 function detectSentenceFragments(
   rawTranscript: string,
-  spokenWords: string[]
+  spokenWords: string[],
+  isEn: boolean = false
 ): DetectedGrammarError[] {
   const fragmentErrors: DetectedGrammarError[] = [];
   const sentences = rawTranscript
@@ -925,8 +973,12 @@ function detectSentenceFragments(
       fragmentErrors.push({
         wordIndex: targetIdx,
         word: targetWord,
-        correction: `${sent} [thêm Chủ ngữ + Động từ chính]`,
-        reason: `Lỗi câu thiếu thành phần (Sentence Fragment): Cụm "${sent}" thiếu Chủ ngữ hoặc Động từ chính chia thì.`
+        correction: isEn
+          ? `${sent} [add Subject + Main Verb]`
+          : `${sent} [thêm Chủ ngữ + Động từ chính]`,
+        reason: isEn
+          ? `Sentence Fragment: "${sent}" lacks a main subject or finite verb to form a complete clause.`
+          : `Lỗi câu thiếu thành phần (Sentence Fragment): Cụm "${sent}" thiếu Chủ ngữ hoặc Động từ chính chia thì.`
       });
     }
 
@@ -998,7 +1050,8 @@ function scanComprehensiveGrammarErrors(
   lowerTranscript: string,
   lowerPrompt: string,
   isFreeSpeechMode: boolean,
-  targetCleanWords: string[]
+  targetCleanWords: string[],
+  isEn: boolean = false
 ): DetectedGrammarError[] {
   const errors: DetectedGrammarError[] = [];
 
@@ -1020,15 +1073,47 @@ function scanComprehensiveGrammarErrors(
   ];
 
   const vowels = ['a', 'e', 'i', 'o', 'u'];
-  const uncountablePluralsMap: Record<string, { fix: string; note: string }> = {
-    'informations': { fix: 'information', note: '"Information" là danh từ không đếm được, không thêm -s.' },
-    'equipments': { fix: 'equipment', note: '"Equipment" là danh từ không đếm được, không thêm -s.' },
-    'advices': { fix: 'advice', note: '"Advice" là danh từ không đếm được, không thêm -s.' },
-    'homeworks': { fix: 'homework', note: '"Homework" là danh từ không đếm được, không thêm -s.' },
-    'softwares': { fix: 'software', note: '"Software" là danh từ không đếm được, không thêm -s.' },
-    'furnitures': { fix: 'furniture', note: '"Furniture" là danh từ không đếm được, không thêm -s.' },
-    'knowledges': { fix: 'knowledge', note: '"Knowledge" là danh từ không đếm được, không thêm -s.' },
-    'datas': { fix: 'data', note: '"Data" đã ở dạng số nhiều / không đếm được, không thêm -s.' },
+  const uncountablePluralsMap: Record<string, { fix: string; noteVi: string; noteEn: string }> = {
+    'informations': {
+      fix: 'information',
+      noteVi: '"Information" là danh từ không đếm được, không thêm -s.',
+      noteEn: '"Information" is an uncountable noun and does not take a plural -s.'
+    },
+    'equipments': {
+      fix: 'equipment',
+      noteVi: '"Equipment" là danh từ không đếm được, không thêm -s.',
+      noteEn: '"Equipment" is an uncountable noun and does not take a plural -s.'
+    },
+    'advices': {
+      fix: 'advice',
+      noteVi: '"Advice" là danh từ không đếm được, không thêm -s.',
+      noteEn: '"Advice" is an uncountable noun and does not take a plural -s.'
+    },
+    'homeworks': {
+      fix: 'homework',
+      noteVi: '"Homework" là danh từ không đếm được, không thêm -s.',
+      noteEn: '"Homework" is an uncountable noun and does not take a plural -s.'
+    },
+    'softwares': {
+      fix: 'software',
+      noteVi: '"Software" là danh từ không đếm được, không thêm -s.',
+      noteEn: '"Software" is an uncountable noun and does not take a plural -s.'
+    },
+    'furnitures': {
+      fix: 'furniture',
+      noteVi: '"Furniture" là danh từ không đếm được, không thêm -s.',
+      noteEn: '"Furniture" is an uncountable noun and does not take a plural -s.'
+    },
+    'knowledges': {
+      fix: 'knowledge',
+      noteVi: '"Knowledge" là danh từ không đếm được, không thêm -s.',
+      noteEn: '"Knowledge" is an uncountable noun and does not take a plural -s.'
+    },
+    'datas': {
+      fix: 'data',
+      noteVi: '"Data" đã ở dạng số nhiều / không đếm được, không thêm -s.',
+      noteEn: '"Data" is already plural/uncountable and does not take -s.'
+    },
   };
 
   for (let i = 0; i < spokenWords.length; i++) {
@@ -1038,37 +1123,91 @@ function scanComprehensiveGrammarErrors(
     const next = i < spokenWords.length - 1 ? spokenWords[i + 1] : '';
 
     if (uncountablePluralsMap[curr]) {
-      addError(i, curr, uncountablePluralsMap[curr].fix, `Lỗi danh từ không đếm được: ${uncountablePluralsMap[curr].note}`);
+      addError(
+        i,
+        curr,
+        uncountablePluralsMap[curr].fix,
+        isEn ? uncountablePluralsMap[curr].noteEn : `Lỗi danh từ không đếm được: ${uncountablePluralsMap[curr].noteVi}`
+      );
     }
 
     if ((curr === "don't" || curr === 'dont') && singularThirdPersons.includes(prev)) {
-      addError(i, curr, "doesn't", `Ngôi thứ 3 số ít ("${prev}") phải dùng trợ động từ "doesn't".`);
+      addError(
+        i,
+        curr,
+        "doesn't",
+        isEn
+          ? `Third-person singular subject ("${prev}") requires "doesn't" instead of "don't".`
+          : `Ngôi thứ 3 số ít ("${prev}") phải dùng trợ động từ "doesn't".`
+      );
     }
 
     if (commonBaseVerbs.includes(curr)) {
       if (singularThirdPersons.includes(prev)) {
         const correctForm = getThirdPersonForm(curr);
-        addError(i, curr, correctForm, `Lỗi chia động từ ngôi thứ 3 số ít: Sau "${prev}", động từ "${curr}" phải thêm -s/-es thành "${correctForm}".`);
+        addError(
+          i,
+          curr,
+          correctForm,
+          isEn
+            ? `Subject-verb agreement: After third-person singular "${prev}", conjugate "${curr}" as "${correctForm}".`
+            : `Lỗi chia động từ ngôi thứ 3 số ít: Sau "${prev}", động từ "${curr}" phải thêm -s/-es thành "${correctForm}".`
+        );
       } else if (singularThirdPersons.includes(prevTwo) && adverbs.includes(prev)) {
         const correctForm = getThirdPersonForm(curr);
-        addError(i, curr, correctForm, `Lỗi chia động từ ngôi thứ 3 số ít: Sau "${prevTwo} ${prev}", động từ "${curr}" phải chia thành "${correctForm}".`);
+        addError(
+          i,
+          curr,
+          correctForm,
+          isEn
+            ? `Subject-verb agreement: After "${prevTwo} ${prev}", conjugate "${curr}" as "${correctForm}".`
+            : `Lỗi chia động từ ngôi thứ 3 số ít: Sau "${prevTwo} ${prev}", động từ "${curr}" phải chia thành "${correctForm}".`
+        );
       }
     }
 
     if (curr === 'a' && next && vowels.includes(next[0]) && !['university', 'uniform', 'useful', 'user', 'european', 'one', 'once'].includes(next)) {
-      addError(i, curr, 'an', `Trước từ bắt đầu bằng nguyên âm "${next}" phải dùng mạo từ "an".`);
+      addError(
+        i,
+        curr,
+        'an',
+        isEn
+          ? `Article agreement: Use "an" before vowel-initial word "${next}".`
+          : `Trước từ bắt đầu bằng nguyên âm "${next}" phải dùng mạo từ "an".`
+      );
     }
     if (curr === 'an' && next && !vowels.includes(next[0]) && !['hour', 'honest', 'honor', 'heir', 'mba', 'mp3'].includes(next)) {
-      addError(i, curr, 'a', `Trước từ bắt đầu bằng phụ âm "${next}" phải dùng mạo từ "a".`);
+      addError(
+        i,
+        curr,
+        'a',
+        isEn
+          ? `Article agreement: Use "a" before consonant-initial word "${next}".`
+          : `Trước từ bắt đầu bằng phụ âm "${next}" phải dùng mạo từ "a".`
+      );
     }
 
     if (!isFreeSpeechMode && targetCleanWords.length > 0 && !['i', 'you', 'we', 'they'].includes(prev)) {
       const expected3rd = getThirdPersonForm(curr);
       const expectedPast = curr.endsWith('e') ? `${curr}d` : `${curr}ed`;
       if (targetCleanWords.includes(expected3rd) && !targetCleanWords.includes(curr)) {
-        addError(i, curr, expected3rd, `Phát âm thiếu âm cuối -s/-es: Câu mẫu là "${expected3rd}".`);
+        addError(
+          i,
+          curr,
+          expected3rd,
+          isEn
+            ? `Dropped final -s/-es ending: Target word is "${expected3rd}".`
+            : `Phát âm thiếu âm cuối -s/-es: Câu mẫu là "${expected3rd}".`
+        );
       } else if (targetCleanWords.includes(expectedPast) && !targetCleanWords.includes(curr)) {
-        addError(i, curr, expectedPast, `Phát âm thiếu đuôi quá khứ -ed: Câu mẫu là "${expectedPast}".`);
+        addError(
+          i,
+          curr,
+          expectedPast,
+          isEn
+            ? `Dropped past-tense -ed ending: Target word is "${expectedPast}".`
+            : `Phát âm thiếu đuôi quá khứ -ed: Câu mẫu là "${expectedPast}".`
+        );
       }
     }
   }
@@ -1212,7 +1351,7 @@ export default async function handler(req: Request) {
     return new Response(
       JSON.stringify({
         error: 'Too many requests',
-        message: '⚠️ Hệ thống đang nhận quá nhiều bài nộp từ cùng một mạng. Vui lòng chờ vài giây rồi thử lại!'
+        message: '⚠️ Rate limit exceeded. Please wait a few seconds before submitting again.'
       }),
       {
         status: 429,
@@ -1232,7 +1371,7 @@ export default async function handler(req: Request) {
 
     if (groqKeys.length === 0 && !geminiApiKey) {
       return new Response(
-        JSON.stringify({ error: 'Chưa cấu hình GROQ_API_KEY / GROQ_API_KEYS hoặc GEMINI_API_KEY trên Vercel' }),
+        JSON.stringify({ error: 'Missing GROQ_API_KEY / GROQ_API_KEYS or GEMINI_API_KEY on Vercel' }),
         { status: 500, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -1242,8 +1381,9 @@ export default async function handler(req: Request) {
     const targetPrompt = formData.get('prompt') || formData.get('targetSentence') || '';
     const stationType = (formData.get('stationType') || 'STATION_1').toUpperCase();
     const cefrLevel = (formData.get('level') || 'B2').toUpperCase();
+    const langParam = String(formData.get('lang') || 'vi').toLowerCase() === 'en' ? 'en' : 'vi';
+    const isEn = langParam === 'en';
 
-    // Nhận biết bài kiểm định xếp lớp CEFR (mở khóa trần điểm để đo đúng C1–C2 / Native)
     const isPlacementExam =
       targetPrompt.toLowerCase().includes('cefr assessment') ||
       targetPrompt.toLowerCase().includes('please read aloud clearly:');
@@ -1261,7 +1401,7 @@ export default async function handler(req: Request) {
 
     if (!audioFile) {
       return new Response(
-        JSON.stringify({ error: 'Không tìm thấy file âm thanh được gửi lên' }),
+        JSON.stringify({ error: isEn ? 'No audio file uploaded' : 'Không tìm thấy file âm thanh được gửi lên' }),
         { status: 400, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -1271,8 +1411,10 @@ export default async function handler(req: Request) {
       return new Response(
         JSON.stringify({
           score: 0,
-          transcript: '(Tệp âm thanh quá ngắn)',
-          feedback: '⚠️ Tệp âm thanh thu được quá ngắn hoặc rỗng. Vui lòng giữ micro và nói ít nhất 2–3 giây!',
+          transcript: isEn ? '(Audio recording too short)' : '(Tệp âm thanh quá ngắn)',
+          feedback: isEn
+            ? '⚠️ Audio recording was too short or empty. Please hold the microphone and speak for at least 2–3 seconds!'
+            : '⚠️ Tệp âm thanh thu được quá ngắn hoặc rỗng. Vui lòng giữ micro và nói ít nhất 2–3 giây!',
           isWin: false,
           errorWords: [],
           wordAnalysis: [],
@@ -1284,7 +1426,7 @@ export default async function handler(req: Request) {
     }
     if (fileSize > 8 * 1024 * 1024) {
       return new Response(
-        JSON.stringify({ error: 'Dung lượng tệp âm thanh vượt quá giới hạn 8MB.' }),
+        JSON.stringify({ error: isEn ? 'Audio file exceeds 8MB limit.' : 'Dung lượng tệp âm thanh vượt quá giới hạn 8MB.' }),
         { status: 413, headers: { 'Content-Type': 'application/json' } }
       );
     }
@@ -1300,15 +1442,17 @@ export default async function handler(req: Request) {
       }
     }
 
-    const sttMeta = await transcribeAudioWithFallback(audioFile, audioBase64, mimeType, groqKeys, geminiApiKey);
+    const sttMeta = await transcribeAudioWithFallback(audioFile, audioBase64, mimeType, groqKeys, geminiApiKey, isEn);
     const { transcript, avgLogprob, providerUsed } = sttMeta;
 
     if (!transcript) {
       return new Response(
         JSON.stringify({
           score: 0,
-          transcript: "(Không phát hiện giọng nói)",
-          feedback: "❌ Không nhận diện được âm thanh phát âm! Vui lòng bấm làm lại và nói to, rõ ràng hơn.",
+          transcript: isEn ? '(No speech detected)' : '(Không phát hiện giọng nói)',
+          feedback: isEn
+            ? '❌ No speech detected! Please retry and speak clearly into your microphone.'
+            : '❌ Không nhận diện được âm thanh phát âm! Vui lòng bấm làm lại và nói to, rõ ràng hơn.',
           isWin: false,
           errorWords: [],
           wordAnalysis: [],
@@ -1399,7 +1543,9 @@ export default async function handler(req: Request) {
               wordIndex: foundIdx,
               word: spokenWords[foundIdx],
               correction: `${pErr.word} ${pErr.expectedIpa}`,
-              reason: `Lỗi âm vị (${pErr.issueType}): ${pErr.reasonVi}`
+              reason: isEn
+                ? `Phonetic issue (${pErr.issueType}): ${pErr.reasonVi}`
+                : `Lỗi âm vị (${pErr.issueType}): ${pErr.reasonVi}`
             });
           }
         });
@@ -1407,8 +1553,12 @@ export default async function handler(req: Request) {
       return merged;
     };
 
+    const examinerLanguageDirective = isEn
+      ? 'STRICT LANGUAGE RULE: Output "feedback_text" and every "reason" inside "detected_errors" ONLY in natural, authoritative English. Never use Vietnamese.'
+      : 'STRICT LANGUAGE RULE: Output "feedback_text" and every "reason" inside "detected_errors" in clear, pedagogical Vietnamese.';
+
     // =========================================================================
-    // 🎯 NHÁNH 1: TRẠM 1 - PRONUNCIATION LAB & PART 1 ĐỌC THÀNH TIẾNG
+    // 🎯 NHÁNH 1: TRẠM 1 - PRONUNCIATION LAB & STAGE 1 ĐỌC THÀNH TIẾNG
     // =========================================================================
     if (stationType === 'STATION_1' && targetPrompt) {
       const phonemeAudit = await analyzePhonemeLevelFromAudio(
@@ -1417,7 +1567,8 @@ export default async function handler(req: Request) {
         transcript,
         targetPrompt,
         cefrLevel,
-        geminiApiKey
+        geminiApiKey,
+        langParam
       );
       const isMinimalPairDrill = cleanPrompt.includes('/');
 
@@ -1433,26 +1584,34 @@ export default async function handler(req: Request) {
 
         if (detectedTrap) {
           calculatedScore = Math.min(detectedTrap.scoreCap, Math.max(45, 50 + acousticQualityBonus));
-          feedback = detectedTrap.feedbackVi;
+          feedback = isEn ? detectedTrap.feedbackEn : detectedTrap.feedbackVi;
         } else if (isDuplicateWordTrap) {
           calculatedScore = 55;
           const repeatedWord = countWordA >= 2 ? wordA : wordB;
           const missingWord = countWordA >= 2 ? wordB : wordA;
-          feedback = `⚠️ Bạn vừa phát âm từ "${repeatedWord}" 2 lần! Hãy chú ý khẩu hình: từ "${missingWord}" cần sự phân biệt rõ ràng về khẩu hình khuôn miệng. Hãy nghe lại âm mẫu và thử lại!`;
+          feedback = isEn
+            ? `⚠️ You pronounced "${repeatedWord}" twice! Contrast the mouth shape clearly so "${missingWord}" sounds distinct.`
+            : `⚠️ Bạn vừa phát âm từ "${repeatedWord}" 2 lần! Hãy chú ý khẩu hình: từ "${missingWord}" cần sự phân biệt rõ ràng về khẩu hình khuôn miệng.`;
         } else {
           const spokeWordA = isWordSpoken(wordA, spokenWords);
           const spokeWordB = isWordSpoken(wordB, spokenWords);
 
           if (spokeWordA && spokeWordB) {
             calculatedScore = Math.min(100, 88 + Math.round(acousticQualityBonus * 0.8));
-            feedback = `🌟 Xuất sắc! Bạn đã phát âm phân biệt rất rõ cả cặp từ "${wordA}" và "${wordB}".`;
+            feedback = isEn
+              ? `🌟 Excellent! You clearly distinguished both "${wordA}" and "${wordB}".`
+              : `🌟 Xuất sắc! Bạn đã phát âm phân biệt rất rõ cả cặp từ "${wordA}" và "${wordB}".`;
           } else if (spokeWordA || spokeWordB) {
             const matchedWord = spokeWordA ? wordA : wordB;
             calculatedScore = Math.min(88, Math.max(72, 75 + Math.round(acousticQualityBonus * 0.8)));
-            feedback = `👍 Bạn đã phát âm tốt từ "${matchedWord}". (Mẹo: Thử đọc cả cặp "${wordA} - ${wordB}" để đạt điểm tối đa 100 nhé!)`;
+            feedback = isEn
+              ? `👍 Good pronunciation of "${matchedWord}". (Tip: Pronounce both "${wordA} - ${wordB}" to score 100!)`
+              : `👍 Bạn đã phát âm tốt từ "${matchedWord}". (Mẹo: Thử đọc cả cặp "${wordA} - ${wordB}" để đạt điểm tối đa 100 nhé!)`;
           } else {
             calculatedScore = Math.max(20, Math.round(acousticQualityBonus * 2));
-            feedback = `❌ Chưa nhận diện đúng cặp từ mục tiêu. AI nghe thành: "${transcript}".`;
+            feedback = isEn
+              ? `❌ Target minimal pair not recognized. AI heard: "${transcript}".`
+              : `❌ Chưa nhận diện đúng cặp từ mục tiêu. AI nghe thành: "${transcript}".`;
           }
         }
       } else {
@@ -1465,7 +1624,9 @@ export default async function handler(req: Request) {
         const ratio = targetWords.length > 0 ? (matchedCount / targetWords.length) : 0;
         if (ratio === 0) {
           calculatedScore = Math.max(20, acousticQualityBonus * 2);
-          feedback = `❌ Phát âm chưa đúng câu mẫu. AI nghe được: "${transcript}".`;
+          feedback = isEn
+            ? `❌ Speech did not match the target sentence. AI heard: "${transcript}".`
+            : `❌ Phát âm chưa đúng câu mẫu. AI nghe được: "${transcript}".`;
         } else {
           const lexicalPron = Math.min(100, Math.round(ratio * 86 + acousticQualityBonus));
           calculatedScore = phonemeAudit
@@ -1474,7 +1635,9 @@ export default async function handler(req: Request) {
           if (ratio >= 0.92 && (!phonemeAudit || phonemeAudit.phonemeErrors.length === 0)) {
             calculatedScore = Math.max(calculatedScore, 93);
           }
-          feedback = `Phát âm chuẩn xác ${matchedCount}/${targetWords.length} từ mục tiêu.` +
+          feedback = (isEn
+            ? `Accurately pronounced ${matchedCount}/${targetWords.length} target words.`
+            : `Phát âm chuẩn xác ${matchedCount}/${targetWords.length} từ mục tiêu.`) +
             (phonemeAudit?.ipaFeedbackSummary ? ` ${phonemeAudit.ipaFeedbackSummary}` : '');
         }
       }
@@ -1519,7 +1682,8 @@ export default async function handler(req: Request) {
         transcript,
         targetPrompt,
         cefrLevel,
-        geminiApiKey
+        geminiApiKey,
+        langParam
       );
       const targetWords = cleanPrompt.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
       let matchedCount = 0;
@@ -1533,21 +1697,30 @@ export default async function handler(req: Request) {
         referencePitchData,
         undefined,
         phonemeAudit?.phonemeAccuracyScore ?? null,
-        acousticQualityBonus
+        acousticQualityBonus,
+        isEn
       );
 
       if (accuracyRatio === 0) {
         calculatedScore = Math.max(15, acousticQualityBonus);
-        feedback = `❌ Chưa đuổi kịp ngữ điệu của Bóng Ma. AI nghe được: "${transcript}".`;
+        feedback = isEn
+          ? `❌ Could not match the Ghost Echo pacing. AI heard: "${transcript}".`
+          : `❌ Chưa đuổi kịp ngữ điệu của Bóng Ma. AI nghe được: "${transcript}".`;
       } else if (accuracyRatio >= 0.85) {
         calculatedScore = Math.min(100, 88 + Math.round(acousticQualityBonus * 0.8));
-        feedback = `🌟 Xuất sắc! Bạn đã bắt kịp nhịp điệu (${matchedCount}/${targetWords.length} từ). ${prosodyResult.feedback}`;
+        feedback = isEn
+          ? `🌟 Excellent! You matched the rhythm (${matchedCount}/${targetWords.length} words). ${prosodyResult.feedback}`
+          : `🌟 Xuất sắc! Bạn đã bắt kịp nhịp điệu (${matchedCount}/${targetWords.length} từ). ${prosodyResult.feedback}`;
       } else if (accuracyRatio >= 0.6) {
         calculatedScore = Math.min(87, Math.round(accuracyRatio * 75 + acousticQualityBonus));
-        feedback = `👍 Khá tốt! Đã theo kịp đa số từ (${matchedCount}/${targetWords.length}). ${prosodyResult.feedback}`;
+        feedback = isEn
+          ? `👍 Good effort! Matched ${matchedCount}/${targetWords.length} words. ${prosodyResult.feedback}`
+          : `👍 Khá tốt! Đã theo kịp đa số từ (${matchedCount}/${targetWords.length}). ${prosodyResult.feedback}`;
       } else {
         calculatedScore = Math.max(30, Math.round(accuracyRatio * 60 + acousticQualityBonus));
-        feedback = `⚠️ Rớt nhịp khá nhiều (${matchedCount}/${targetWords.length} từ). Hãy dùng tính năng Cứu hộ Oasis để tập nối âm chậm nhé!`;
+        feedback = isEn
+          ? `⚠️ Fell behind the rhythm (${matchedCount}/${targetWords.length} words). Practice connected speech slowly first.`
+          : `⚠️ Rớt nhịp khá nhiều (${matchedCount}/${targetWords.length} từ). Hãy dùng tính năng Cứu hộ Oasis để tập nối âm chậm nhé!`;
       }
 
       const prosodyBoost = prosodyResult.score;
@@ -1587,15 +1760,17 @@ export default async function handler(req: Request) {
       );
 
     // =========================================================================
-    // ⚡ NHÁNH 3: TRẠM 4 - SPEAKING EXPRESS & PART 3 LẬP LUẬN
+    // ⚡ NHÁNH 3: TRẠM 4 - SPEAKING EXPRESS & STAGE 5 LẬP LUẬN
     // =========================================================================
     } else if (stationType === 'STATION_4') {
-      const diagnostics = analyzeSpeechDiagnostics(spokenWords, targetPrompt, sttMeta, cefrLevel);
+      const diagnostics = analyzeSpeechDiagnostics(spokenWords, targetPrompt, sttMeta, cefrLevel, isEn);
       const wordCount = diagnostics.netOriginalWordCount;
 
       if (wordCount < 3) {
         calculatedScore = Math.max(20, wordCount * 8);
-        feedback = `⚠️ Phản hồi quá ngắn (${wordCount} từ tự diễn đạt thực nghĩa). Hãy đưa ra câu trả lời trực diện cho tình huống!`;
+        feedback = isEn
+          ? `⚠️ Response is too brief (${wordCount} meaningful words). Please give a direct, complete answer.`
+          : `⚠️ Phản hồi quá ngắn (${wordCount} từ tự diễn đạt thực nghĩa). Hãy đưa ra câu trả lời trực diện cho tình huống!`;
         return new Response(
           JSON.stringify({
             score: calculatedScore,
@@ -1612,7 +1787,7 @@ export default async function handler(req: Request) {
         );
       }
 
-      const topicCheck = evaluateTopicRelevance(transcript, targetPrompt);
+      const topicCheck = evaluateTopicRelevance(transcript, targetPrompt, isEn);
       const hasMainVerbS4 = hasSentenceMainVerb(diagnostics.effectiveWords);
 
       let errorWordsList: DetectedGrammarError[] = scanComprehensiveGrammarErrors(
@@ -1620,9 +1795,10 @@ export default async function handler(req: Request) {
         transcript.toLowerCase(),
         targetPrompt.toLowerCase(),
         true,
-        []
+        [],
+        isEn
       );
-      const fragmentErrsS4 = detectSentenceFragments(transcript, spokenWords);
+      const fragmentErrsS4 = detectSentenceFragments(transcript, spokenWords, isEn);
       fragmentErrsS4.forEach((fErr) => {
         if (!errorWordsList.some((e) => e.wordIndex === fErr.wordIndex)) {
           errorWordsList.push(fErr);
@@ -1634,7 +1810,7 @@ export default async function handler(req: Request) {
       let contentScore = topicCheck.relevanceScore;
 
       const [phonemeAudit, parsed] = await Promise.all([
-        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey),
+        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey, langParam),
         callMultiProviderEvaluator(
           groqKeys,
           geminiApiKey,
@@ -1644,6 +1820,7 @@ CRITICAL CHECKS:
 1. Evaluate semantic relevance against the prompt topic ("${targetPrompt}"). Do NOT penalize concise, natural, well-expressed answers.
 2. Use the FULL 45–99 scoring range honestly. If the speaker sounds like an educated native or C1/C2 speaker with natural rhythm, accurate grammar, and clear ideas, award 92–99!
 3. Set "word" in "detected_errors" to the EXACT single offending word from the transcript (leave empty if none).
+4. ${examinerLanguageDirective}
 Return JSON ONLY:
 {
   "vocab_score": number,
@@ -1652,9 +1829,9 @@ Return JSON ONLY:
   "is_off_topic": boolean,
   "advanced_structures_used": ["string"],
   "detected_errors": [
-    { "word": "exact_single_wrong_word", "correction": "better_word", "reason": "Lý do bằng tiếng Việt" }
+    { "word": "exact_single_wrong_word", "correction": "better_word", "reason": "Explanation in requested language" }
   ],
-  "feedback_vi": "Nhận xét sư phạm tiếng Việt sắc bén 1-2 câu"
+  "feedback_text": "1-2 sentence pedagogical feedback in the requested language"
 }`,
           `Prompt: "${targetPrompt}"\nSpeaker (${wordCount} words, WPM: ${diagnostics.wpm ?? 'N/A'}): "${transcript}"`,
           480
@@ -1666,7 +1843,8 @@ Return JSON ONLY:
         referencePitchData,
         diagnostics,
         phonemeAudit?.phonemeAccuracyScore ?? null,
-        acousticQualityBonus
+        acousticQualityBonus,
+        isEn
       );
       const intonationScore = prosodyEval.score;
 
@@ -1704,8 +1882,9 @@ Return JSON ONLY:
             }
           });
         }
-        if (parsed.feedback_vi && parsed.feedback_vi.length > 10) {
-          dynamicFeedback = parsed.feedback_vi;
+        const llmFeedback = parsed.feedback_text || parsed.feedback_vi || '';
+        if (llmFeedback && llmFeedback.length > 10) {
+          dynamicFeedback = llmFeedback;
         }
       }
 
@@ -1743,12 +1922,18 @@ Return JSON ONLY:
 
       if (!dynamicFeedback) {
         dynamicFeedback = calculatedScore >= 88
-          ? `🌟 Diễn đạt trôi chảy, tự nhiên và lập luận chặt chẽ (${wordCount} từ).`
-          : `👍 Phản hồi đạt yêu cầu [${cefrLevel}], hãy mở rộng thêm chi tiết và từ nối để nâng điểm số.`;
+          ? (isEn
+              ? `🌟 Fluent, natural delivery with well-structured reasoning (${wordCount} words).`
+              : `🌟 Diễn đạt trôi chảy, tự nhiên và lập luận chặt chẽ (${wordCount} từ).`)
+          : (isEn
+              ? `👍 Response meets baseline expectations [${cefrLevel}]. Expand further with specific examples and connectors.`
+              : `👍 Phản hồi đạt yêu cầu [${cefrLevel}], hãy mở rộng thêm chi tiết và từ nối để nâng điểm số.`);
       }
 
       if (phonemeAudit?.ipaFeedbackSummary && !isOffTopicFinal) {
-        dynamicFeedback = `${dynamicFeedback} 🔬 Âm vị IPA: ${phonemeAudit.ipaFeedbackSummary}`;
+        dynamicFeedback = isEn
+          ? `${dynamicFeedback} 🔬 IPA Phonetics: ${phonemeAudit.ipaFeedbackSummary}`
+          : `${dynamicFeedback} 🔬 Âm vị IPA: ${phonemeAudit.ipaFeedbackSummary}`;
       }
 
       return new Response(
@@ -1789,15 +1974,17 @@ Return JSON ONLY:
       );
 
     // =========================================================================
-    // 🎭 NHÁNH 4: TRẠM 2, PART 2 CEFR & SÀN ĐẤU ARENA (SOLO / RELAY / ROLEPLAY)
+    // 🎭 NHÁNH 4: TRẠM 2, STAGE 2–4 CEFR & SÀN ĐẤU ARENA (SOLO / RELAY / ROLEPLAY)
     // =========================================================================
     } else {
-      const diagnostics = analyzeSpeechDiagnostics(spokenWords, targetPrompt, sttMeta, cefrLevel);
+      const diagnostics = analyzeSpeechDiagnostics(spokenWords, targetPrompt, sttMeta, cefrLevel, isEn);
       const wordCount = diagnostics.netOriginalWordCount;
 
       if (wordCount < 4) {
         calculatedScore = Math.max(15, wordCount * 6);
-        feedback = `⚠️ Phần câu trả lời tự diễn đạt quá ngắn (${wordCount} từ thực nghĩa). Hãy triển khai đầy đủ câu trả lời!`;
+        feedback = isEn
+          ? `⚠️ Your spoken response was too short (${wordCount} original words). Please elaborate with full sentences!`
+          : `⚠️ Phần câu trả lời tự diễn đạt quá ngắn (${wordCount} từ thực nghĩa). Hãy triển khai đầy đủ câu trả lời!`;
         return new Response(
           JSON.stringify({
             score: calculatedScore,
@@ -1822,17 +2009,18 @@ Return JSON ONLY:
         ? lowerPrompt.replace(/[^a-z0-9\s']/g, ' ').split(/\s+/).filter(Boolean)
         : [];
 
-      const topicCheck = evaluateTopicRelevance(transcript, targetPrompt);
+      const topicCheck = evaluateTopicRelevance(transcript, targetPrompt, isEn);
 
       let errorWordsList: DetectedGrammarError[] = scanComprehensiveGrammarErrors(
         spokenWords,
         lowerTranscript,
         lowerPrompt,
         isFreeSpeechMode,
-        targetCleanWords
+        targetCleanWords,
+        isEn
       );
 
-      const fragmentErrsSolo = detectSentenceFragments(transcript, spokenWords);
+      const fragmentErrsSolo = detectSentenceFragments(transcript, spokenWords, isEn);
       fragmentErrsSolo.forEach((fErr) => {
         if (!errorWordsList.some((e) => e.wordIndex === fErr.wordIndex)) {
           errorWordsList.push(fErr);
@@ -1896,7 +2084,7 @@ Return JSON ONLY:
       }
 
       const [phonemeAudit, parsed] = await Promise.all([
-        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey),
+        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey, langParam),
         callMultiProviderEvaluator(
           groqKeys,
           geminiApiKey,
@@ -1913,6 +2101,7 @@ CRITICAL EVALUATION RULES:
    - Basic / brief B1 response: 64–78.
    - Weak / fragmented / error-heavy response: 40–60.
 3. Set "word" in "detected_errors" to the EXACT SINGLE offending word from the transcript (leave empty if none).
+4. ${examinerLanguageDirective}
 
 Return JSON ONLY:
 {
@@ -1922,9 +2111,9 @@ Return JSON ONLY:
   "is_off_topic": boolean,
   "advanced_structures_used": ["string"],
   "detected_errors": [
-    { "word": "exact_single_wrong_word_from_transcript", "correction": "correct_form", "reason": "Giải thích bằng tiếng Việt" }
+    { "word": "exact_single_wrong_word_from_transcript", "correction": "correct_form", "reason": "Explanation in requested language" }
   ],
-  "feedback_vi": "Nhận xét tiếng Việt cá nhân hóa 1-2 câu"
+  "feedback_text": "1-2 sentence personalized feedback in the requested language"
 }`,
           `Baseline Level: ${cefrLevel}\nScenario: "${targetPrompt || 'General speaking context'}"\nSpeaker verbatim transcript (${wordCount} words, WPM: ${diagnostics.wpm ?? 'N/A'}, TTR: ${diagnostics.ttrScore}%): "${transcript}"`,
           650
@@ -1936,7 +2125,8 @@ Return JSON ONLY:
         referencePitchData,
         diagnostics,
         phonemeAudit?.phonemeAccuracyScore ?? null,
-        acousticQualityBonus
+        acousticQualityBonus,
+        isEn
       );
       const intonationScore = prosodyEval.score;
 
@@ -1985,15 +2175,16 @@ Return JSON ONLY:
                   wordIndex: foundIdx,
                   word: spokenWords[foundIdx],
                   correction: err.correction || '',
-                  reason: err.reason || 'Lỗi ngữ pháp / phát âm từ khóa.'
+                  reason: err.reason || (isEn ? 'Grammar / key word issue.' : 'Lỗi ngữ pháp / phát âm từ khóa.')
                 });
               }
             }
           });
         }
 
-        if (parsed.feedback_vi && parsed.feedback_vi.length > 15) {
-          dynamicFeedback = parsed.feedback_vi;
+        const llmFeedback = parsed.feedback_text || parsed.feedback_vi || '';
+        if (llmFeedback && llmFeedback.length > 15) {
+          dynamicFeedback = llmFeedback;
         }
       }
 
@@ -2035,16 +2226,24 @@ Return JSON ONLY:
 
       if (!dynamicFeedback) {
         if (calculatedScore >= 90) {
-          dynamicFeedback = `🏆 Xuất sắc! Phát âm, ngữ điệu và diễn đạt đạt chuẩn C1–C2 / Native (${wordCount} từ).`;
+          dynamicFeedback = isEn
+            ? `🏆 Outstanding! Pronunciation, prosody, and phrasing meet C1–C2 / Native proficiency (${wordCount} words).`
+            : `🏆 Xuất sắc! Phát âm, ngữ điệu và diễn đạt đạt chuẩn C1–C2 / Native (${wordCount} từ).`;
         } else if (calculatedScore >= 80) {
-          dynamicFeedback = `🌟 Khá giỏi! Diễn đạt tự nhiên (${wordCount} từ), bám sát chủ đề và phát âm rõ ràng.`;
+          dynamicFeedback = isEn
+            ? `🌟 Strong performance! Natural phrasing (${wordCount} words), on-topic, and clear pronunciation.`
+            : `🌟 Khá giỏi! Diễn đạt tự nhiên (${wordCount} từ), bám sát chủ đề và phát âm rõ ràng.`;
         } else {
-          dynamicFeedback = `👍 Đạt chuẩn cơ bản [${cefrLevel}] (${wordCount} từ). Hãy mở rộng thêm ý và từ nối để nâng hạng nhé!`;
+          dynamicFeedback = isEn
+            ? `👍 Meets baseline [${cefrLevel}] expectations (${wordCount} words). Expand your ideas with connectors to level up.`
+            : `👍 Đạt chuẩn cơ bản [${cefrLevel}] (${wordCount} từ). Hãy mở rộng thêm ý và từ nối để nâng hạng nhé!`;
         }
       }
 
       if (phonemeAudit?.ipaFeedbackSummary && !isCompletelyOffTopic) {
-        dynamicFeedback = `${dynamicFeedback} 🔬 Âm vị IPA: ${phonemeAudit.ipaFeedbackSummary}`;
+        dynamicFeedback = isEn
+          ? `${dynamicFeedback} 🔬 IPA Phonetics: ${phonemeAudit.ipaFeedbackSummary}`
+          : `${dynamicFeedback} 🔬 Âm vị IPA: ${phonemeAudit.ipaFeedbackSummary}`;
       }
 
       const wordAnalysis = buildWordAnalysisArray(transcript, mergedDisplayErrors);
@@ -2089,7 +2288,7 @@ Return JSON ONLY:
     }
   } catch (err: any) {
     return new Response(
-      JSON.stringify({ error: err.message || 'Lỗi xử lý chấm điểm Serverless' }),
+      JSON.stringify({ error: err.message || 'Serverless grading error' }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );
   }

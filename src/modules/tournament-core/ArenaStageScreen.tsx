@@ -59,6 +59,7 @@ interface SandbagBreachInfo {
   actualScore: number;
   promotedCefr: string;
   reasonVi: string;
+  reasonEn: string;
 }
 
 const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -122,12 +123,42 @@ const SAMPLE_MOTIONS_BY_LEVEL: Record<string, { motion_en: string; context_vi: s
 };
 
 const DEBATE_STEPS = [
-  { key: 'R1_P1', label: 'Vòng 1 (Mở bài) • Phe Ủng Hộ (P1)', slot: 'P1' as const },
-  { key: 'R1_P2', label: 'Vòng 1 (Mở bài) • Phe Phản Đối (P2)', slot: 'P2' as const },
-  { key: 'R2_P2', label: 'Vòng 2 (Phản biện) • Phe Phản Đối (P2)', slot: 'P2' as const },
-  { key: 'R2_P1', label: 'Vòng 2 (Phản biện) • Phe Ủng Hộ (P1)', slot: 'P1' as const },
-  { key: 'R3_P1', label: 'Vòng 3 (Kết luận) • Phe Ủng Hộ (P1)', slot: 'P1' as const },
-  { key: 'R3_P2', label: 'Vòng 3 (Kết luận) • Phe Phản Đối (P2)', slot: 'P2' as const },
+  {
+    key: 'R1_P1',
+    labelVi: 'Vòng 1 (Mở bài) • Phe Ủng Hộ (P1)',
+    labelEn: 'Round 1 (Opening) • Proposition (P1)',
+    slot: 'P1' as const,
+  },
+  {
+    key: 'R1_P2',
+    labelVi: 'Vòng 1 (Mở bài) • Phe Phản Đối (P2)',
+    labelEn: 'Round 1 (Opening) • Opposition (P2)',
+    slot: 'P2' as const,
+  },
+  {
+    key: 'R2_P2',
+    labelVi: 'Vòng 2 (Phản biện) • Phe Phản Đối (P2)',
+    labelEn: 'Round 2 (Rebuttal) • Opposition (P2)',
+    slot: 'P2' as const,
+  },
+  {
+    key: 'R2_P1',
+    labelVi: 'Vòng 2 (Phản biện) • Phe Ủng Hộ (P1)',
+    labelEn: 'Round 2 (Rebuttal) • Proposition (P1)',
+    slot: 'P1' as const,
+  },
+  {
+    key: 'R3_P1',
+    labelVi: 'Vòng 3 (Kết luận) • Phe Ủng Hộ (P1)',
+    labelEn: 'Round 3 (Closing) • Proposition (P1)',
+    slot: 'P1' as const,
+  },
+  {
+    key: 'R3_P2',
+    labelVi: 'Vòng 3 (Kết luận) • Phe Phản Đối (P2)',
+    labelEn: 'Round 3 (Closing) • Opposition (P2)',
+    slot: 'P2' as const,
+  },
 ];
 
 export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Props) {
@@ -136,7 +167,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
 
   const [isInstructor, setIsInstructor] = useState<boolean>(false);
 
-  // Bước 1: Check-in thí sinh & tạo/vào phòng đấu
   const [studentName, setStudentName] = useState<string>('');
   const [studentCode, setStudentCode] = useState<string>('');
   const [selectedCefr, setSelectedCefr] = useState<string>(
@@ -162,7 +192,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [isJoining, setIsJoining] = useState<boolean>(false);
 
-  // Bước 2: Trạng thái thi đấu, Prep-time lock & Ghi âm
   const [phase, setPhase] = useState<'CHECKIN' | 'PREP_LOCKED' | 'RECORDING' | 'GRADING' | 'RESULT'>('CHECKIN');
   const [prepSecondsLeft, setPrepSecondsLeft] = useState<number>(15);
   const [recordSeconds, setRecordSeconds] = useState<number>(0);
@@ -186,7 +215,9 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     onViolationWarning: (count, dq) => {
       setStatusMsg(
         dq
-          ? `⛔ BẠN ĐÃ BỊ TRUẤT QUYỀN THI ĐẤU DO RỜI MÀN HÌNH QUÁ ${count} LẦN!`
+          ? isVi
+            ? `⛔ BẠN ĐÃ BỊ TRUẤT QUYỀN THI ĐẤU DO RỜI MÀN HÌNH QUÁ ${count} LẦN!`
+            : `⛔ DISQUALIFIED FOR LEAVING THE ARENA SCREEN MORE THAN ${count} TIMES!`
           : `${t.anti_cheat_tab_warn} (${count}/2)`
       );
     },
@@ -216,6 +247,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   useEffect(() => {
     if (!supabase) return;
 
+    const localeTag = isVi ? 'vi-VN' : 'en-US';
     const applyBroadcastRecord = (row: any) => {
       if (!row) return;
       const isActive = row.prompt_data?.is_active !== false && row.live_status === 'BROADCASTING';
@@ -227,8 +259,8 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           prompt: bcText,
           cefr: bcCefr,
           sentAt: row.created_at
-            ? new Date(row.created_at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })
-            : new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            ? new Date(row.created_at).toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit' })
+            : new Date().toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit' }),
         });
         setCustomPromptEn(bcText);
         setSelectedCefr(bcCefr);
@@ -262,15 +294,23 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           setLiveBroadcastPrompt({
             prompt: payload.prompt,
             cefr: payload.cefr || 'B1',
-            sentAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+            sentAt: new Date().toLocaleTimeString(localeTag, { hour: '2-digit', minute: '2-digit' }),
           });
           setCustomPromptEn(payload.prompt);
           if (payload.cefr) setSelectedCefr(payload.cefr);
-          setStatusMsg('📡 Giảng viên vừa phát đề mới cho toàn lớp! Đề đã tự động nạp vào máy bạn.');
+          setStatusMsg(
+            isVi
+              ? '📡 Giảng viên vừa phát đề mới cho toàn lớp! Đề đã tự động nạp vào máy bạn.'
+              : '📡 Instructor just broadcast a new prompt to the class! Loaded automatically.'
+          );
         } else if (payload?.cleared) {
           setLiveBroadcastPrompt(null);
           setCustomPromptEn('');
-          setStatusMsg('ℹ️ Giảng viên đã tắt chế độ phát đề chung.');
+          setStatusMsg(
+            isVi
+              ? 'ℹ️ Giảng viên đã tắt chế độ phát đề chung.'
+              : 'ℹ️ Instructor turned off the shared class prompt broadcast.'
+          );
         }
       })
       .on(
@@ -285,7 +325,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           if (payload.new) {
             applyBroadcastRecord(payload.new);
             if (payload.new.prompt_data?.is_active !== false && payload.new.prompt_data?.motion_en) {
-              setStatusMsg('📡 Giảng viên vừa phát đề mới cho toàn lớp! Đề đã tự động nạp vào máy bạn.');
+              setStatusMsg(
+                isVi
+                  ? '📡 Giảng viên vừa phát đề mới cho toàn lớp! Đề đã tự động nạp vào máy bạn.'
+                  : '📡 Instructor just broadcast a new prompt to the class! Loaded automatically.'
+              );
             }
           }
         }
@@ -298,7 +342,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
       supabase.removeChannel(bcChannel);
       broadcastChannelRef.current = null;
     };
-  }, []);
+  }, [isVi]);
 
   useEffect(() => {
     if (!supabase || !matchRecord?.id) return;
@@ -353,7 +397,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     if (!isInstructor) return;
     const promptToSend = customPromptEn.trim();
     if (!promptToSend) {
-      setStatusMsg('⚠️ Vui lòng nhập nội dung đề bài vào khung trước khi phát cho lớp!');
+      setStatusMsg(
+        isVi
+          ? '⚠️ Vui lòng nhập nội dung đề bài vào khung trước khi phát cho lớp!'
+          : '⚠️ Please enter a prompt before broadcasting to the class!'
+      );
       return;
     }
     if (!supabase) return;
@@ -369,10 +417,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           mode: tournament.mode,
           cefr_level: selectedCefr,
           player1_code: 'INSTRUCTOR',
-          player1_name: 'Giảng Viên Điều Phối',
+          player1_name: isVi ? 'Giảng Viên Điều Phối' : 'Course Instructor',
           prompt_data: {
             motion_en: promptToSend,
             context_vi: 'Đề bài phát sóng trực tiếp từ Giảng viên.',
+            context_en: 'Live prompt broadcast directly by the instructor.',
             is_active: true,
           },
           live_status: 'BROADCASTING',
@@ -395,13 +444,19 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
       setLiveBroadcastPrompt({
         prompt: promptToSend,
         cefr: selectedCefr,
-        sentAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
+        sentAt: new Date().toLocaleTimeString(isVi ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit' }),
       });
       setStatusMsg(
-        `📡 ĐÃ PHÁT ĐỀ THÀNH CÔNG! Toàn bộ sinh viên đang mở ứng dụng đã nhận được đề bậc ${selectedCefr}.`
+        isVi
+          ? `📡 ĐÃ PHÁT ĐỀ THÀNH CÔNG! Toàn bộ sinh viên đang mở ứng dụng đã nhận được đề bậc ${selectedCefr}.`
+          : `📡 BROADCAST SENT! All connected students have received the CEFR ${selectedCefr} prompt.`
       );
     } catch (err: any) {
-      setStatusMsg(`❌ Lỗi phát đề Live Broadcast: ${err?.message || 'Vui lòng kiểm tra quyền RLS bảng matches'}`);
+      setStatusMsg(
+        isVi
+          ? `❌ Lỗi phát đề Live Broadcast: ${err?.message || 'Vui lòng kiểm tra quyền RLS bảng matches'}`
+          : `❌ Live Broadcast error: ${err?.message || 'Please check matches table permissions'}`
+      );
     } finally {
       setIsBroadcasting(false);
     }
@@ -417,13 +472,13 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         mode: tournament.mode,
         cefr_level: selectedCefr,
         player1_code: 'INSTRUCTOR',
-        player1_name: 'Giảng Viên Điều Phối',
+        player1_name: isVi ? 'Giảng Viên Điều Phối' : 'Course Instructor',
         prompt_data: { motion_en: '', is_active: false },
         live_status: 'FINISHED',
       },
     ]);
     if (error) {
-      setStatusMsg(`❌ Lỗi tắt phát đề: ${error.message}`);
+      setStatusMsg(isVi ? `❌ Lỗi tắt phát đề: ${error.message}` : `❌ Failed to stop broadcast: ${error.message}`);
       return;
     }
     if (broadcastChannelRef.current) {
@@ -435,7 +490,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     }
     setLiveBroadcastPrompt(null);
     setCustomPromptEn('');
-    setStatusMsg('🛑 Đã dừng phát đề chung. Sinh viên sẽ nhận đề ngẫu nhiên theo cấp độ CEFR.');
+    setStatusMsg(
+      isVi
+        ? '🛑 Đã dừng phát đề chung. Sinh viên sẽ nhận đề ngẫu nhiên theo cấp độ CEFR.'
+        : '🛑 Stopped shared broadcast. Students will now receive randomized CEFR prompts.'
+    );
   };
 
   const handleCheckInAndCreateMatch = async () => {
@@ -500,7 +559,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           .single();
 
         if (findErr || !existingMatch) {
-          setStatusMsg('❌ Không tìm thấy phòng đấu với mã này. Hãy kiểm tra lại!');
+          setStatusMsg(
+            isVi
+              ? '❌ Không tìm thấy phòng đấu với mã này. Hãy kiểm tra lại!'
+              : '❌ Match room not found with this code. Please verify and try again!'
+          );
           return;
         }
 
@@ -562,7 +625,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         .single();
 
       if (createErr || !createdMatch) {
-        setStatusMsg(`❌ Không thể khởi tạo trận đấu: ${createErr?.message || 'Lỗi kết nối'}`);
+        setStatusMsg(
+          isVi
+            ? `❌ Không thể khởi tạo trận đấu: ${createErr?.message || 'Lỗi kết nối'}`
+            : `❌ Could not initialize match: ${createErr?.message || 'Connection error'}`
+        );
         return;
       }
 
@@ -606,7 +673,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           .eq('id', matchRecord.id);
       }
     } catch {
-      setStatusMsg('❌ Không thể truy cập Micro. Vui lòng cấp quyền trên trình duyệt!');
+      setStatusMsg(
+        isVi
+          ? '❌ Không thể truy cập Micro. Vui lòng cấp quyền trên trình duyệt!'
+          : '❌ Microphone access denied. Please allow microphone permissions in your browser!'
+      );
     }
   };
 
@@ -646,27 +717,19 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const parseRubricsFromEval = (evalJson: any, baseScore: number) => {
     if (evalJson?.criteria) return evalJson.criteria;
     if (evalJson?.rubrics) return evalJson.rubrics;
-    const fb = String(evalJson?.feedback || '');
-    const extract = (label: string) => {
-      const m = fb.match(new RegExp(`${label}:\\s*(\\d+(?:\\.\\d+)?)`, 'i'));
-      return m ? Math.round(Number(m[1])) : undefined;
-    };
     const pron = evalJson?.phonemeAnalysis?.phonemeAccuracyScore
       ? Math.round(Number(evalJson.phonemeAnalysis.phonemeAccuracyScore))
-      : extract('Phát âm') ?? baseScore;
+      : baseScore;
     return {
       pronunciation: pron,
-      intonation: extract('Ngữ điệu') ?? Math.max(50, Math.min(100, baseScore - 2)),
-      fluency: extract('Độ trôi chảy') ?? Math.max(50, Math.min(100, baseScore - 3)),
-      vocabulary: extract('Từ vựng') ?? baseScore,
-      grammar: extract('Ngữ pháp') ?? Math.max(50, Math.min(100, baseScore + 1)),
-      content: extract('Nội dung') ?? baseScore,
+      intonation: Math.max(50, Math.min(100, baseScore - 2)),
+      fluency: Math.max(50, Math.min(100, baseScore - 3)),
+      vocabulary: baseScore,
+      grammar: Math.max(50, Math.min(100, baseScore + 1)),
+      content: baseScore,
     };
   };
 
-  // =========================================================================
-  // 🛡️ ANTI-SANDBAGGING ENGINE: PHÁT HIỆN VƯỢT TRẦN & TỰ ĐỘNG ĐÔN HẠNG
-  // =========================================================================
   const evaluateAndEnforceAntiSandbagging = async (params: {
     playerCode: string;
     playerName: string;
@@ -677,14 +740,12 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     const cleanCode = String(params.playerCode || '').trim().toUpperCase().replace(/^SPEAK-/, '');
     if (!cleanCode) return null;
 
-    // Tính điểm lõi ngôn ngữ thực tế (Phát âm + Ngữ pháp + Từ vựng)
     const pron = Number(params.rubrics?.pronunciation ?? params.overallScore);
     const gram = Number(params.rubrics?.grammar ?? params.overallScore);
     const vocab = Number(params.rubrics?.vocabulary ?? params.overallScore);
     const coreLinguisticScore = Math.round((pron + gram + vocab) / 3);
     const effectiveSkillScore = Math.max(params.overallScore, coreLinguisticScore);
 
-    // Xác định hạng đăng ký của thí sinh (từ bảng đấu hoặc hồ sơ SPEAK-ID)
     let declaredCefr = String(params.declaredBracket || '').toUpperCase();
     let existingProf: any = null;
 
@@ -702,10 +763,10 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
 
     const isLowBracket = declaredCefr === 'A1' || declaredCefr === 'A2';
 
-    // Nếu thí sinh đăng ký ở bảng A1 hoặc A2 nhưng điểm thực tế >= 75 (tương đương B2+) -> Gắn cờ vượt trần!
     if (isLowBracket && effectiveSkillScore >= 75) {
       const promotedCefr = mapActualScoreToCefrTier(effectiveSkillScore);
       const reasonVi = `⚠️ SANDBAG_DETECTED (Vượt trần bảng đấu ${declaredCefr}): Thí sinh ${params.playerName} (${cleanCode}) đạt ${effectiveSkillScore}/100đ (tương đương bậc ${promotedCefr}), vượt ngưỡng cho phép của bảng ${declaredCefr}. Trận thắng ở bảng thấp bị vô hiệu hóa và hồ sơ SPEAK-ID đã tự động đôn lên bậc ${promotedCefr} cho vòng sau!`;
+      const reasonEn = `⚠️ SANDBAG_DETECTED (${declaredCefr} Bracket Ceiling Breach): Participant ${params.playerName} (${cleanCode}) performed at ${effectiveSkillScore}/100 (CEFR ${promotedCefr}), exceeding the ${declaredCefr} bracket threshold. Lower-bracket win is voided and SPEAK-ID has been auto-promoted to ${promotedCefr} for subsequent rounds.`;
 
       if (supabase) {
         const nextPeak = Math.max(Number(existingProf?.peak_score || 0), effectiveSkillScore);
@@ -735,6 +796,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         actualScore: effectiveSkillScore,
         promotedCefr,
         reasonVi,
+        reasonEn,
       };
     }
 
@@ -792,14 +854,13 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         publicAudioUrl = urlObj?.publicUrl || '';
       }
 
-      // LƯU Ý QUAN TRỌNG: Gửi level='C1' khi chấm thi đấu chính thức để AI không bị khóa trần điểm ở mức A1/A2,
-      // giúp Anti-Sandbagging Engine đo được chính xác điểm thật (>= 75đ) của thí sinh giấu nghề!
       const promptText = matchRecord.prompt_data?.motion_en || 'English speaking tournament prompt';
       const fd = new FormData();
       fd.append('audio', audioBlob, 'arena_turn.webm');
       fd.append('prompt', `Mode: FREE_SPEECH | Tournament: ${tournament.mode} | Topic: ${promptText}`);
       fd.append('stationType', 'STATION_2');
       fd.append('level', 'C1');
+      fd.append('lang', lang);
 
       const controller = new AbortController();
       const timeoutHandle = setTimeout(() => controller.abort(), 25000);
@@ -832,7 +893,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
 
       const declaredBracket = String(matchRecord.cefr_level || selectedCefr || 'B1').toUpperCase();
 
-      // 3. Xử lý riêng cho thể thức DEBATE 3 vòng (6 lượt)
       if (tournament.mode === 'DEBATE') {
         const stepKey = DEBATE_STEPS[debateStepIdx].key;
         const updatedRounds = {
@@ -872,7 +932,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         const avgP2 = Math.round(p2Scores.reduce((a, b) => a + b, 0) / 3);
         const debateFinal = Math.max(avgP1, avgP2);
 
-        // Kiểm tra Anti-Sandbagging cho cả P1 và P2
         const breachP1 = await evaluateAndEnforceAntiSandbagging({
           playerCode: matchRecord.player1_code,
           playerName: matchRecord.player1_name,
@@ -910,7 +969,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             winner_code: winner,
             ai_feedback: {
               vi: activeBreach ? `${activeBreach.reasonVi} | ${turnFeedback}` : turnFeedback,
-              en: turnFeedback,
+              en: activeBreach ? `${activeBreach.reasonEn} | ${turnFeedback}` : turnFeedback,
               sandbag_flag: activeBreach ? 'SANDBAG_DETECTED' : null,
             },
             live_status: 'FINISHED',
@@ -927,7 +986,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         return;
       }
 
-      // 4. Xử lý cho SOLO, RELAY & ROLEPLAY
       const isPairMode = tournament.mode === 'RELAY' || tournament.mode === 'ROLEPLAY';
       if (isPairMode && tournament.device_mode === 'SINGLE_DEVICE' && pairTurnSlot === 'P1') {
         const { data: midMatch } = await supabase
@@ -957,7 +1015,6 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           : p1Final
         : p1Final;
 
-      // Kiểm tra Anti-Sandbagging ngay khi chốt lượt nói
       const breachCurr = await evaluateAndEnforceAntiSandbagging({
         playerCode: currentSlot === 'P1' ? matchRecord.player1_code : matchRecord.player2_code,
         playerName: currentSlot === 'P1' ? matchRecord.player1_name : matchRecord.player2_name,
@@ -981,7 +1038,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
           winner_code: breachCurr ? 'DISQUALIFIED_SANDBAG' : matchRecord.player1_code,
           ai_feedback: {
             vi: breachCurr ? `${breachCurr.reasonVi} | ${turnFeedback}` : turnFeedback,
-            en: turnFeedback,
+            en: breachCurr ? `${breachCurr.reasonEn} | ${turnFeedback}` : turnFeedback,
             sandbag_flag: breachCurr ? 'SANDBAG_DETECTED' : null,
           },
           live_status: 'FINISHED',
@@ -998,8 +1055,12 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     } catch (err: any) {
       const msg =
         err?.name === 'AbortError'
-          ? '⚠️ Máy chủ AI phản hồi chậm (quá 25 giây). Vui lòng thử lại!'
-          : `❌ Lỗi chấm điểm AI: ${err.message}`;
+          ? isVi
+            ? '⚠️ Máy chủ AI phản hồi chậm (quá 25 giây). Vui lòng thử lại!'
+            : '⚠️ AI server took too long to respond (>25s). Please try again!'
+          : isVi
+          ? `❌ Lỗi chấm điểm AI: ${err.message}`
+          : `❌ AI grading error: ${err.message}`;
       setStatusMsg(msg);
       setPhase('RESULT');
     }
@@ -1030,6 +1091,10 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         { label: isVi ? 'Độ chuẩn xác nội dung' : 'Task Achievement', val: latestEvalDetail.rubrics.content ?? 0, color: '#F59E0B' },
       ]
     : [];
+
+  const displayFeedbackText = isVi
+    ? matchRecord?.ai_feedback?.vi
+    : matchRecord?.ai_feedback?.en || matchRecord?.ai_feedback?.vi;
 
   return (
     <View style={styles.container}>
@@ -1109,11 +1174,15 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 <View style={styles.livePromptBanner}>
                   <View style={styles.livePromptHeader}>
                     <Text style={styles.livePromptBadge}>
-                      📡 ĐỀ ĐANG PHÁT TRỰC TIẾP TỪ GIẢNG VIÊN ({liveBroadcastPrompt.cefr} • {liveBroadcastPrompt.sentAt})
+                      {isVi
+                        ? `📡 ĐỀ ĐANG PHÁT TRỰC TIẾP TỪ GIẢNG VIÊN (${liveBroadcastPrompt.cefr} • ${liveBroadcastPrompt.sentAt})`
+                        : `📡 LIVE INSTRUCTOR BROADCAST (${liveBroadcastPrompt.cefr} • ${liveBroadcastPrompt.sentAt})`}
                     </Text>
                     {isInstructor && (
                       <TouchableOpacity onPress={handleStopBroadcast}>
-                        <Text style={styles.stopBroadcastText}>🛑 Tắt phát chung</Text>
+                        <Text style={styles.stopBroadcastText}>
+                          {isVi ? '🛑 Tắt phát chung' : '🛑 Stop Broadcast'}
+                        </Text>
                       </TouchableOpacity>
                     )}
                   </View>
@@ -1175,7 +1244,9 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                       <ActivityIndicator size="small" color="#020617" />
                     ) : (
                       <Text style={styles.broadcastBtnText}>
-                        📡 Phát Đề Này Cho Toàn Lớp (Live Broadcast)
+                        {isVi
+                          ? '📡 Phát Đề Này Cho Toàn Lớp (Live Broadcast)'
+                          : '📡 Broadcast Prompt to Entire Class'}
                       </Text>
                     )}
                   </TouchableOpacity>
@@ -1223,7 +1294,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               {tournament.mode !== 'SOLO' && tournament.device_mode === 'TWO_DEVICES' && (
                 <TextInput
                   style={[styles.input, { borderColor: 'rgba(56,189,248,0.5)' }]}
-                  placeholder="Nhập Mã phòng 6 ký tự (Để trống nếu bạn là người tạo phòng)"
+                  placeholder={
+                    isVi
+                      ? 'Nhập Mã phòng 6 ký tự (Để trống nếu bạn là người tạo phòng)'
+                      : 'Enter 6-character Room Code (Leave blank if creating a new room)'
+                  }
                   placeholderTextColor="#64748B"
                   autoCapitalize="characters"
                   value={roomCodeInput}
@@ -1234,7 +1309,11 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               {tournament.venue_type === 'OFFLINE' && (
                 <TextInput
                   style={[styles.input, { borderColor: 'rgba(245,158,11,0.5)' }]}
-                  placeholder="Mã PIN Hội trường do Ban Tổ Chức cung cấp"
+                  placeholder={
+                    isVi
+                      ? 'Mã PIN Hội trường do Ban Tổ Chức cung cấp'
+                      : 'Hall PIN provided by Tournament Organizers'
+                  }
                   placeholderTextColor="#64748B"
                   value={offlinePinInput}
                   onChangeText={setOfflinePinInput}
@@ -1249,15 +1328,21 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                   >
                     <Text style={styles.toggleText}>
                       {enableLivestream
-                        ? '🔴 Đang bật phát Live Hub cho giảng viên & lớp theo dõi'
-                        : '⚪ Chế độ luyện tập cá nhân (Không phát Live)'}
+                        ? isVi
+                          ? '🔴 Đang bật phát Live Hub cho giảng viên & lớp theo dõi'
+                          : '🔴 Live Hub streaming enabled for instructor & class monitoring'
+                        : isVi
+                        ? '⚪ Chế độ luyện tập cá nhân (Không phát Live)'
+                        : '⚪ Private practice mode (Not broadcasting live)'}
                     </Text>
                   </TouchableOpacity>
 
                   {enableLivestream && (
                     <TextInput
                       style={styles.input}
-                      placeholder="Link YouTube Live sân khấu (Tùy chọn)"
+                      placeholder={
+                        isVi ? 'Link YouTube Live sân khấu (Tùy chọn)' : 'Stage YouTube Live URL (Optional)'
+                      }
                       placeholderTextColor="#64748B"
                       value={youtubeLiveUrl}
                       onChangeText={setYoutubeLiveUrl}
@@ -1293,7 +1378,9 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
 
               {tournament.mode === 'DEBATE' ? (
                 <View style={styles.turnBanner}>
-                  <Text style={styles.turnBannerText}>⚖️ {activeDebateStep.label}</Text>
+                  <Text style={styles.turnBannerText}>
+                    ⚖️ {isVi ? activeDebateStep.labelVi : activeDebateStep.labelEn}
+                  </Text>
                 </View>
               ) : (
                 <View style={styles.turnBanner}>
@@ -1320,7 +1407,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 <Text style={styles.tipText}>
                   💡 {isVi
                     ? 'Mẹo đạt điểm cao: Nói tối thiểu 2–3 câu hoàn chỉnh (≥ 18 từ), phát âm rõ âm cuối (-ed, -s) và không đọc lặp lại nguyên văn câu hỏi.'
-                    : 'Tip: Speak 2–3 complete sentences (≥ 18 words), pronounce final consonants clearly, and avoid repeating the prompt.'}
+                    : 'Tip: Speak 2–3 complete sentences (≥ 18 words), articulate final consonants clearly, and avoid repeating the prompt verbatim.'}
                 </Text>
               </View>
 
@@ -1365,20 +1452,23 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               <Text style={styles.gradingSub}>
                 {isVi
                   ? 'Đang gỡ băng Whisper, kiểm định âm vị IPA bằng Gemini Multimodal và đối soát chống vượt trần bảng đấu...'
-                  : 'Transcribing speech, auditing IPA phonemes with Gemini Multimodal, and checking Anti-Sandbagging rules...'}
+                  : 'Transcribing speech, auditing IPA phonemes with Gemini Multimodal, and verifying Anti-Sandbagging rules...'}
               </Text>
             </View>
           )}
 
           {phase === 'RESULT' && matchRecord && (
             <View style={[styles.card, { borderColor: sandbagAlert ? '#F43F5E' : 'rgba(16,185,129,0.45)' }]}>
-              {/* BANNER CẢNH BÁO ANTI-SANDBAGGING NẾU PHÁT HIỆN VƯỢT TRẦN BẢNG ĐẤU */}
               {sandbagAlert && (
                 <View style={styles.sandbagBanner}>
                   <Text style={styles.sandbagTitle}>
-                    ⚠️ SANDBAG_DETECTED • TỰ ĐỘNG ĐÔN HẠNG ({sandbagAlert.declaredCefr} ➔ {sandbagAlert.promotedCefr})
+                    {isVi
+                      ? `⚠️ SANDBAG_DETECTED • TỰ ĐỘNG ĐÔN HẠNG (${sandbagAlert.declaredCefr} ➔ ${sandbagAlert.promotedCefr})`
+                      : `⚠️ SANDBAG_DETECTED • AUTO-PROMOTED (${sandbagAlert.declaredCefr} ➔ ${sandbagAlert.promotedCefr})`}
                   </Text>
-                  <Text style={styles.sandbagDesc}>{sandbagAlert.reasonVi}</Text>
+                  <Text style={styles.sandbagDesc}>
+                    {isVi ? sandbagAlert.reasonVi : sandbagAlert.reasonEn}
+                  </Text>
                 </View>
               )}
 
@@ -1386,18 +1476,28 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 🏆 {isVi ? 'PHIẾU ĐIỂM KIỂM ĐỊNH CHÍNH THỨC' : 'OFFICIAL VERIFIED SCORECARD'}
               </Text>
               <Text style={[styles.finalScoreText, sandbagAlert && { color: '#F43F5E' }]}>
-                {sandbagAlert ? '0 (VÔ HIỆU HÓA BẢNG THẤP)' : `${matchRecord.final_score || matchRecord.player1_score} / 100`}
+                {sandbagAlert
+                  ? isVi
+                    ? '0 (VÔ HIỆU HÓA BẢNG THẤP)'
+                    : '0 (LOWER-BRACKET WIN VOIDED)'
+                  : `${matchRecord.final_score || matchRecord.player1_score} / 100`}
               </Text>
 
               <View style={styles.scoreSplitRow}>
                 <View style={styles.splitCell}>
                   <Text style={styles.splitName}>{matchRecord.player1_name}</Text>
-                  <Text style={styles.splitVal}>{matchRecord.player1_score}đ</Text>
+                  <Text style={styles.splitVal}>
+                    {matchRecord.player1_score}
+                    {isVi ? 'đ' : ' pts'}
+                  </Text>
                 </View>
                 {matchRecord.player2_name && (
                   <View style={styles.splitCell}>
                     <Text style={styles.splitName}>{matchRecord.player2_name}</Text>
-                    <Text style={[styles.splitVal, { color: '#A78BFA' }]}>{matchRecord.player2_score}đ</Text>
+                    <Text style={[styles.splitVal, { color: '#A78BFA' }]}>
+                      {matchRecord.player2_score}
+                      {isVi ? 'đ' : ' pts'}
+                    </Text>
                   </View>
                 )}
               </View>
@@ -1405,7 +1505,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               {latestEvalDetail?.transcript ? (
                 <View style={styles.transcriptBox}>
                   <Text style={styles.blockLabel}>
-                    📜 {isVi ? 'BẢN GỠ BĂNG NGUYÊN VĂN AI GHI NHẬN:' : 'AI RECOGNIZED TRANSCRIPT:'}
+                    📜 {isVi ? 'BẢN GỠ BĂNG NGUYÊN VĂN AI GHI NHẬN:' : 'AI VERBATIM TRANSCRIPT:'}
                   </Text>
                   <Text style={styles.transcriptText}>"{latestEvalDetail.transcript}"</Text>
                 </View>
@@ -1483,12 +1583,12 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               )}
 
-              {matchRecord.ai_feedback?.vi ? (
+              {displayFeedbackText ? (
                 <View style={styles.feedbackBox}>
                   <Text style={styles.blockLabel}>
                     💬 {isVi ? 'NHẬN XÉT CHI TIẾT TỪ HỘI ĐỒNG AI:' : 'DETAILED AI FEEDBACK:'}
                   </Text>
-                  <Text style={styles.feedbackSummary}>{matchRecord.ai_feedback.vi}</Text>
+                  <Text style={styles.feedbackSummary}>{displayFeedbackText}</Text>
                 </View>
               ) : null}
 
