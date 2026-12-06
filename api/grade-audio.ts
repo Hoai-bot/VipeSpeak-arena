@@ -243,7 +243,7 @@ interface TranscriptionMetadata {
 }
 
 // =========================================================================
-// 🔬 TẦNG ÂM VỊ HỌC (CAMBRIDGE PHONEME-LEVEL ACOUSTIC AUDIT VIA GEMINI AUDIO)
+// 🔬 TẦNG ÂM VỊ HỌC & PHÁP Y ĐỌC VĂN BẢN (GEMINI MULTIMODAL AUDIO AUDIT)
 // =========================================================================
 export interface PhonemeErrorItem {
   word: string;
@@ -253,10 +253,18 @@ export interface PhonemeErrorItem {
   reasonVi: string;
 }
 
+export interface ScriptedReadingAudit {
+  isScriptedReadingSuspected: boolean;
+  scriptedConfidence: number;
+  detectedCues: string[];
+  scriptedReadingReason: string;
+}
+
 export interface PhonemeAssessmentResult {
   phonemeAccuracyScore: number;
   ipaFeedbackSummary: string;
   phonemeErrors: PhonemeErrorItem[];
+  scriptedReadingAudit?: ScriptedReadingAudit;
 }
 
 async function analyzePhonemeLevelFromAudio(
@@ -266,7 +274,8 @@ async function analyzePhonemeLevelFromAudio(
   targetPrompt: string,
   cefrLevel: string,
   geminiApiKey: string,
-  lang: 'vi' | 'en' = 'vi'
+  lang: 'vi' | 'en' = 'vi',
+  checkScriptedReading: boolean = false
 ): Promise<PhonemeAssessmentResult | null> {
   if (!geminiApiKey || !audioBase64 || !transcript) return null;
 
@@ -278,10 +287,21 @@ async function analyzePhonemeLevelFromAudio(
       .trim();
 
     const languageDirective = isEn
-      ? 'LANGUAGE RULE: Write "ipa_feedback_summary" and every "reason" strictly in clear, natural English (DO NOT use any Vietnamese).'
-      : 'LANGUAGE RULE: Write "ipa_feedback_summary" and every "reason" in concise, natural Vietnamese.';
+      ? 'LANGUAGE RULE: Write "ipa_feedback_summary", every "reason", and "scripted_reading_reason" strictly in clear, natural English (DO NOT use any Vietnamese).'
+      : 'LANGUAGE RULE: Write "ipa_feedback_summary", every "reason", and "scripted_reading_reason" in concise, natural Vietnamese.';
 
-    const promptText = `You are a calibrated Cambridge English Phonetics & Pronunciation Examiner assessing a speaker (baseline CEFR ${cefrLevel}).
+    const scriptedAuditInstruction = checkScriptedReading
+      ? `
+ANTI-CHEAT SCRIPTED-READING FORENSICS (SPONTANEOUS SPEECH MODE):
+This task requires SPONTANEOUS, UNSCRIPTED speech. Listen carefully to prosody and lexical style to detect if the speaker is reading a pre-written ChatGPT/AI script off a screen or paper:
+1. Acoustic Prosody: Flat F0 pitch contour ("newsreader/teleprompter cadence"), uniform pacing with zero natural cognitive hesitation pauses at clause boundaries, or mechanical pitch drops strictly at punctuation.
+2. LLM Lexical Fingerprint: Unnatural stacks of written-essay transitions typical of AI scripts (e.g., "Furthermore, it is undeniable that", "Moreover, in today's rapidly evolving landscape", "In conclusion, striking a balance") delivered with zero self-corrections.
+3. Environmental Cues: Audible mouse scrolling or paper rustling while speaking.
+- Set "scripted_confidence" (0–100; >= 75 means high confidence of reading a pre-written script). Set "is_scripted_reading_suspected": true if scripted_confidence >= 75.`
+      : `
+NOTE: This is a scripted Read-Aloud task. Do NOT flag for reading text; set "is_scripted_reading_suspected": false and "scripted_confidence": 0.`;
+
+    const promptText = `You are a calibrated Cambridge English Phonetics Examiner & Acoustic Forensics Auditor assessing a speaker (baseline CEFR ${cefrLevel}).
 Listen carefully to the actual audio recording and evaluate the acoustic pronunciation, connected speech, stress, and intonation for the spoken words: "${transcript}"${cleanTarget ? ` (Target reference: "${cleanTarget}")` : ''}.
 
 CALIBRATION RULES:
@@ -291,6 +311,7 @@ CALIBRATION RULES:
   2. VOWEL_QUALITY: Clear short/long vowel confusion (/ɪ/ vs /iː/, /æ/ vs /e/).
   3. CONSONANT_CLUSTER: Broken consonant clusters (/tr/, /st/, /θ/, /ð/, /ʃ/, /tʃ/).
   4. WORD_STRESS: Misplaced primary stress on multi-syllable words.
+${scriptedAuditInstruction}
 - ${languageDirective}
 
 Return ONLY valid JSON:
@@ -305,7 +326,11 @@ Return ONLY valid JSON:
       "issue_type": "FINAL_CONSONANT | VOWEL_QUALITY | CONSONANT_CLUSTER | WORD_STRESS",
       "reason": "Clear explanation with IPA in the requested language"
     }
-  ]
+  ],
+  "is_scripted_reading_suspected": boolean,
+  "scripted_confidence": number_0_to_100,
+  "detected_cues": ["short_cue_tag"],
+  "scripted_reading_reason": "Short explanation if suspected, otherwise empty string"
 }`;
 
     const res = await fetchWithTimeout(
@@ -324,12 +349,12 @@ Return ONLY valid JSON:
           ],
           generationConfig: {
             temperature: 0.15,
-            maxOutputTokens: 450,
+            maxOutputTokens: 550,
             responseMimeType: 'application/json'
           }
         })
       },
-      10000
+      10500
     );
 
     if (!res.ok) return null;
@@ -347,12 +372,23 @@ Return ONLY valid JSON:
         })).filter((e: PhonemeErrorItem) => e.word.length > 0)
       : [];
 
+    const rawScriptConf = typeof parsed.scripted_confidence === 'number'
+      ? Math.max(0, Math.min(100, Math.round(parsed.scripted_confidence)))
+      : 0;
+    const suspected = checkScriptedReading && (Boolean(parsed.is_scripted_reading_suspected) || rawScriptConf >= 75);
+
     return {
       phonemeAccuracyScore: typeof parsed.phoneme_accuracy_score === 'number'
         ? Math.max(30, Math.min(100, Math.round(parsed.phoneme_accuracy_score)))
         : 78,
       ipaFeedbackSummary: String(parsed.ipa_feedback_summary || parsed.ipa_feedback_summary_vi || '').trim(),
       phonemeErrors: mappedErrors,
+      scriptedReadingAudit: {
+        isScriptedReadingSuspected: suspected,
+        scriptedConfidence: checkScriptedReading ? rawScriptConf : 0,
+        detectedCues: Array.isArray(parsed.detected_cues) ? parsed.detected_cues.map(String) : [],
+        scriptedReadingReason: suspected ? String(parsed.scripted_reading_reason || '').trim() : '',
+      },
     };
   } catch {
     return null;
@@ -515,7 +551,7 @@ async function transcribeAudioWithFallback(
 }
 
 // =========================================================================
-// 📊 BỘ PHÂN TÍCH 5 CHỈ SỐ NÂNG CAO: TÁCH CÂU HỎI MẪU, WPM THEO CEFR, PARROTING, TTR
+// 📊 BỘ PHÂN TÍCH 5 CHỈ SỐ NÂNG CAO + HEURISTIC PHÁT HIỆN ĐỌC VĂN BẢN AI
 // =========================================================================
 interface CefrWpmBenchmark {
   minAcceptable: number;
@@ -553,6 +589,7 @@ interface AdvancedSpeechDiagnostics {
   ttrScore: number;
   academicConnectorCount: number;
   isMumbledOrNoisy: boolean;
+  lexicalScriptHeuristicScore: number;
   diagnosticNotes: string[];
 }
 
@@ -651,6 +688,20 @@ function analyzeSpeechDiagnostics(
     if (discourseMarkers.has(tok)) academicConnectorCount++;
   });
 
+  // Heuristic phát hiện văn bản ChatGPT (nhiều từ nối văn viết + 0 từ đệm + 0 vấp từ trên lượt nói >= 32 từ)
+  const lowerFull = meta.transcript.toLowerCase();
+  const llmEssayPhrases = [
+    'furthermore', 'moreover', 'it is undeniable', 'in conclusion', 'on the other hand',
+    'in today\'s fast-paced', 'in todays fast paced', 'rapidly evolving', 'striking a balance',
+    'plays a pivotal role', 'double-edged sword', 'double edged sword', 'nevertheless'
+  ];
+  const llmPhraseHits = llmEssayPhrases.filter((ph) => lowerFull.includes(ph)).length;
+  let lexicalScriptHeuristicScore = 0;
+  if (effectiveWordCount >= 32 && fillerCount === 0 && stutterCount === 0 && meta.maxPauseSec < 1.1) {
+    lexicalScriptHeuristicScore += 35;
+  }
+  lexicalScriptHeuristicScore += Math.min(50, llmPhraseHits * 25);
+
   const isMumbledOrNoisy =
     (meta.noSpeechProb > 0.78 && effectiveWordCount < 6) ||
     meta.compressionRatio > 2.65 ||
@@ -709,7 +760,33 @@ function analyzeSpeechDiagnostics(
     ttrScore,
     academicConnectorCount,
     isMumbledOrNoisy,
+    lexicalScriptHeuristicScore,
     diagnosticNotes,
+  };
+}
+
+function resolveCombinedAntiCheatAudit(
+  phonemeAudit: PhonemeAssessmentResult | null,
+  diagnostics: AdvancedSpeechDiagnostics,
+  isEn: boolean
+): ScriptedReadingAudit {
+  const geminiAudit = phonemeAudit?.scriptedReadingAudit;
+  const geminiConf = geminiAudit?.scriptedConfidence ?? 0;
+  const combinedConf = Math.min(
+    100,
+    Math.max(geminiConf, Math.round(geminiConf * 0.7 + diagnostics.lexicalScriptHeuristicScore * 0.45))
+  );
+  const isSuspected = Boolean(geminiAudit?.isScriptedReadingSuspected) || combinedConf >= 75;
+
+  const defaultReason = isEn
+    ? 'Flat teleprompter cadence with unnatural absence of spontaneous hesitation pauses and essay-like transitions.'
+    : 'Ngữ điệu phẳng như đọc văn bản trên màn hình, thiếu khoảng ngắt tự nhiên khi tìm ý và dùng cấu trúc văn viết máy móc.';
+
+  return {
+    isScriptedReadingSuspected: isSuspected,
+    scriptedConfidence: combinedConf,
+    detectedCues: geminiAudit?.detectedCues || [],
+    scriptedReadingReason: isSuspected ? (geminiAudit?.scriptedReadingReason || defaultReason) : '',
   };
 }
 
@@ -1419,6 +1496,7 @@ export default async function handler(req: Request) {
           errorWords: [],
           wordAnalysis: [],
           phonemeAnalysis: null,
+          antiCheatAudit: null,
           criteria: null,
         }),
         { status: 200, headers: { 'Content-Type': 'application/json' } }
@@ -1457,6 +1535,7 @@ export default async function handler(req: Request) {
           errorWords: [],
           wordAnalysis: [],
           phonemeAnalysis: null,
+          antiCheatAudit: null,
           criteria: null,
           provider: providerUsed
         }),
@@ -1568,7 +1647,8 @@ export default async function handler(req: Request) {
         targetPrompt,
         cefrLevel,
         geminiApiKey,
-        langParam
+        langParam,
+        false
       );
       const isMinimalPairDrill = cleanPrompt.includes('/');
 
@@ -1652,6 +1732,12 @@ export default async function handler(req: Request) {
           errorWords: s1Errors,
           wordAnalysis: buildWordAnalysisArray(transcript, s1Errors),
           phonemeAnalysis: phonemeAudit,
+          antiCheatAudit: {
+            isScriptedReadingSuspected: false,
+            scriptedConfidence: 0,
+            detectedCues: [],
+            scriptedReadingReason: '',
+          },
           provider: providerUsed,
           criteria: {
             pronunciation: calculatedScore,
@@ -1683,7 +1769,8 @@ export default async function handler(req: Request) {
         targetPrompt,
         cefrLevel,
         geminiApiKey,
-        langParam
+        langParam,
+        false
       );
       const targetWords = cleanPrompt.replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean);
       let matchedCount = 0;
@@ -1739,6 +1826,12 @@ export default async function handler(req: Request) {
           errorWords: s3Errors,
           wordAnalysis: buildWordAnalysisArray(transcript, s3Errors),
           phonemeAnalysis: phonemeAudit,
+          antiCheatAudit: {
+            isScriptedReadingSuspected: false,
+            scriptedConfidence: 0,
+            detectedCues: [],
+            scriptedReadingReason: '',
+          },
           provider: providerUsed,
           criteria: {
             pronunciation: s3FinalPron,
@@ -1780,6 +1873,7 @@ export default async function handler(req: Request) {
             errorWords: [],
             wordAnalysis: [],
             phonemeAnalysis: null,
+            antiCheatAudit: null,
             provider: providerUsed,
             criteria: { pronunciation: 30, intonation: 30, vocabulary: 30, grammar: 30, fluency: 30, content: 20 }
           }),
@@ -1810,7 +1904,7 @@ export default async function handler(req: Request) {
       let contentScore = topicCheck.relevanceScore;
 
       const [phonemeAudit, parsed] = await Promise.all([
-        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey, langParam),
+        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey, langParam, true),
         callMultiProviderEvaluator(
           groqKeys,
           geminiApiKey,
@@ -1837,6 +1931,8 @@ Return JSON ONLY:
           480
         ),
       ]);
+
+      const antiCheatAudit = resolveCombinedAntiCheatAudit(phonemeAudit, diagnostics, isEn);
 
       const prosodyEval = evaluateProsodyScore(
         studentPitchData,
@@ -1888,6 +1984,11 @@ Return JSON ONLY:
         }
       }
 
+      if (antiCheatAudit.isScriptedReadingSuspected) {
+        baseFluency = Math.max(40, baseFluency - 18);
+        contentScore = Math.max(40, contentScore - 16);
+      }
+
       const effectiveErrorPenalty = Math.min(28, Math.round((errorWordsList.length / Math.max(15, wordCount)) * 120));
       const finalGrammar = Math.max(38, grammarScore - effectiveErrorPenalty);
       const mergedDisplayErrors = mergePhonemeErrorsIntoList(errorWordsList, phonemeAudit);
@@ -1936,14 +2037,22 @@ Return JSON ONLY:
           : `${dynamicFeedback} 🔬 Âm vị IPA: ${phonemeAudit.ipaFeedbackSummary}`;
       }
 
+      if (antiCheatAudit.isScriptedReadingSuspected) {
+        const scriptPrefix = isEn
+          ? `🚨 SCRIPTED-READING FLAG (${antiCheatAudit.scriptedConfidence}%): ${antiCheatAudit.scriptedReadingReason} | `
+          : `🚨 CẢNH BÁO ĐỌC VĂN BẢN SOẠN SẴN (${antiCheatAudit.scriptedConfidence}%): ${antiCheatAudit.scriptedReadingReason} | `;
+        dynamicFeedback = `${scriptPrefix}${dynamicFeedback}`;
+      }
+
       return new Response(
         JSON.stringify({
           score: calculatedScore,
           transcript: transcript,
           feedback: dynamicFeedback,
-          isWin: calculatedScore >= 70 && !isOffTopicFinal && !diagnostics.isParroting,
+          isWin: calculatedScore >= 70 && !isOffTopicFinal && !diagnostics.isParroting && !antiCheatAudit.isScriptedReadingSuspected,
           isOffTopic: isOffTopicFinal,
           isParroting: diagnostics.isParroting,
+          antiCheatAudit,
           speechMetrics: {
             wpm: diagnostics.wpm,
             effectiveWordCount: wordCount,
@@ -1994,6 +2103,7 @@ Return JSON ONLY:
             errorWords: [],
             wordAnalysis: [],
             phonemeAnalysis: null,
+            antiCheatAudit: null,
             provider: providerUsed,
             criteria: { pronunciation: 30, intonation: 30, vocabulary: 30, grammar: 30, fluency: 30, content: 20 }
           }),
@@ -2084,7 +2194,7 @@ Return JSON ONLY:
       }
 
       const [phonemeAudit, parsed] = await Promise.all([
-        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey, langParam),
+        analyzePhonemeLevelFromAudio(audioBase64, mimeType, transcript, targetPrompt, cefrLevel, geminiApiKey, langParam, isFreeSpeechMode),
         callMultiProviderEvaluator(
           groqKeys,
           geminiApiKey,
@@ -2119,6 +2229,15 @@ Return JSON ONLY:
           650
         ),
       ]);
+
+      const antiCheatAudit = isFreeSpeechMode
+        ? resolveCombinedAntiCheatAudit(phonemeAudit, diagnostics, isEn)
+        : {
+            isScriptedReadingSuspected: false,
+            scriptedConfidence: 0,
+            detectedCues: [],
+            scriptedReadingReason: '',
+          };
 
       const prosodyEval = evaluateProsodyScore(
         studentPitchData,
@@ -2188,6 +2307,11 @@ Return JSON ONLY:
         }
       }
 
+      if (antiCheatAudit.isScriptedReadingSuspected) {
+        fluencyScore = Math.max(40, fluencyScore - 18);
+        contentScore = Math.max(40, contentScore - 16);
+      }
+
       const cappedGrammar = errorWordsList.length > 0
         ? Math.min(grammarScore, Math.max(42, 85 - proportionalGrammarDeduction))
         : grammarScore;
@@ -2246,6 +2370,13 @@ Return JSON ONLY:
           : `${dynamicFeedback} 🔬 Âm vị IPA: ${phonemeAudit.ipaFeedbackSummary}`;
       }
 
+      if (antiCheatAudit.isScriptedReadingSuspected) {
+        const scriptPrefix = isEn
+          ? `🚨 SCRIPTED-READING FLAG (${antiCheatAudit.scriptedConfidence}%): ${antiCheatAudit.scriptedReadingReason} | `
+          : `🚨 CẢNH BÁO ĐỌC VĂN BẢN SOẠN SẴN (${antiCheatAudit.scriptedConfidence}%): ${antiCheatAudit.scriptedReadingReason} | `;
+        dynamicFeedback = `${scriptPrefix}${dynamicFeedback}`;
+      }
+
       const wordAnalysis = buildWordAnalysisArray(transcript, mergedDisplayErrors);
 
       return new Response(
@@ -2253,9 +2384,10 @@ Return JSON ONLY:
           score: calculatedScore,
           transcript: transcript,
           feedback: dynamicFeedback,
-          isWin: calculatedScore >= 70 && !isCompletelyOffTopic && !diagnostics.isParroting,
+          isWin: calculatedScore >= 70 && !isCompletelyOffTopic && !diagnostics.isParroting && !antiCheatAudit.isScriptedReadingSuspected,
           isOffTopic: isCompletelyOffTopic,
           isParroting: diagnostics.isParroting,
+          antiCheatAudit,
           speechMetrics: {
             wpm: diagnostics.wpm,
             effectiveWordCount: wordCount,
