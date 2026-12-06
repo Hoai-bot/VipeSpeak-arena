@@ -13,6 +13,7 @@ import {
 import { supabase } from '../../utils/supabase';
 import { TournamentItem } from './ArenaHubScreen';
 import { useArenaAntiCheat } from '../anti-cheat/useArenaAntiCheat';
+import SelfieCheckinGate from '../anti-cheat/SelfieCheckinGate';
 import { ARENA_TRANSLATIONS, AppLang, getBilingualText } from '../i18n/translations';
 
 interface Props {
@@ -35,12 +36,20 @@ interface PhonemeAuditResult {
   phonemeErrors?: PhonemeErrorItem[];
 }
 
+interface ScriptedReadingAuditResult {
+  isScriptedReadingSuspected?: boolean;
+  scriptedConfidence?: number;
+  detectedCues?: string[];
+  scriptedReadingReason?: string;
+}
+
 interface TurnEvaluationDetail {
   score: number;
   transcript: string;
   feedback: string;
   audioUrl?: string;
   phonemeAnalysis?: PhonemeAuditResult | null;
+  antiCheatAudit?: ScriptedReadingAuditResult | null;
   rubrics?: {
     pronunciation?: number;
     intonation?: number;
@@ -187,12 +196,14 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const [enableLivestream, setEnableLivestream] = useState<boolean>(true);
   const [youtubeLiveUrl, setYoutubeLiveUrl] = useState<string>('');
 
+  const [checkinSelfieUrl, setCheckinSelfieUrl] = useState<string>('');
+
   const [matchRecord, setMatchRecord] = useState<any>(null);
   const [playerSlot, setPlayerSlot] = useState<'P1' | 'P2'>('P1');
   const [statusMsg, setStatusMsg] = useState<string>('');
   const [isJoining, setIsJoining] = useState<boolean>(false);
 
-  const [phase, setPhase] = useState<'CHECKIN' | 'PREP_LOCKED' | 'RECORDING' | 'GRADING' | 'RESULT'>('CHECKIN');
+  const [phase, setPhase] = useState<'CHECKIN' | 'SELFIE_GATE' | 'PREP_LOCKED' | 'RECORDING' | 'GRADING' | 'RESULT'>('CHECKIN');
   const [prepSecondsLeft, setPrepSecondsLeft] = useState<number>(15);
   const [recordSeconds, setRecordSeconds] = useState<number>(0);
   const [debateStepIdx, setDebateStepIdx] = useState<number>(0);
@@ -497,7 +508,8 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
     );
   };
 
-  const handleCheckInAndCreateMatch = async () => {
+  // Bước 1: Kiểm tra thông tin & mở cổng Selfie Check-in 3 giây (nếu chưa có ảnh xác thực)
+  const handleProceedToSelfieOrMatch = () => {
     if (!studentName.trim() || !studentCode.trim()) {
       setStatusMsg(
         isVi
@@ -519,7 +531,21 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
       return;
     }
 
+    setStatusMsg('');
+    if (Platform.OS === 'web' && !checkinSelfieUrl && !isInstructor) {
+      setPhase('SELFIE_GATE');
+      return;
+    }
+
+    handleCheckInAndCreateMatch(checkinSelfieUrl);
+  };
+
+  // Bước 2: Khởi tạo trận đấu trên Supabase kèm URL ảnh Selfie Check-in
+  const handleCheckInAndCreateMatch = async (verifiedSelfieUrl: string = checkinSelfieUrl) => {
     if (!supabase) return;
+
+    const isSingleDevicePair =
+      tournament.mode !== 'SOLO' && tournament.device_mode === 'SINGLE_DEVICE';
 
     setIsJoining(true);
     setStatusMsg('');
@@ -564,14 +590,21 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               ? '❌ Không tìm thấy phòng đấu với mã này. Hãy kiểm tra lại!'
               : '❌ Match room not found with this code. Please verify and try again!'
           );
+          setPhase('CHECKIN');
           return;
         }
+
+        const updatedPromptData = {
+          ...(existingMatch.prompt_data || {}),
+          checkin_selfie_p2: verifiedSelfieUrl || null,
+        };
 
         const { data: updatedMatch } = await supabase
           .from('matches')
           .update({
             player2_code: cleanCode,
             player2_name: cleanName,
+            prompt_data: updatedPromptData,
             live_status: 'PREP_TIME',
           })
           .eq('id', existingMatch.id)
@@ -593,8 +626,12 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             motion_en: trimmedCustom,
             context_vi: 'Đề bài thực hành do Giảng viên giao trực tiếp trên lớp.',
             context_en: 'Custom speaking prompt assigned directly by the instructor.',
+            checkin_selfie_url: verifiedSelfieUrl || null,
           }
-        : fallbackPrompt;
+        : {
+            ...fallbackPrompt,
+            checkin_selfie_url: verifiedSelfieUrl || null,
+          };
 
       const cleanHallPin = offlinePinInput.trim().toUpperCase();
       const generatedRoomCode =
@@ -630,6 +667,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             ? `❌ Không thể khởi tạo trận đấu: ${createErr?.message || 'Lỗi kết nối'}`
             : `❌ Could not initialize match: ${createErr?.message || 'Connection error'}`
         );
+        setPhase('CHECKIN');
         return;
       }
 
@@ -880,6 +918,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
       const turnTranscript = evalJson?.transcript || '';
       const turnFeedback = evalJson?.feedback || '';
       const phonemeAnalysis: PhonemeAuditResult | null = evalJson?.phonemeAnalysis || null;
+      const antiCheatAudit: ScriptedReadingAuditResult | null = evalJson?.antiCheatAudit || null;
       const parsedRubrics = parseRubricsFromEval(evalJson, turnScore);
 
       setLatestEvalDetail({
@@ -888,6 +927,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
         feedback: turnFeedback,
         audioUrl: publicAudioUrl,
         phonemeAnalysis,
+        antiCheatAudit,
         rubrics: parsedRubrics,
       });
 
@@ -904,6 +944,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             audio_url: publicAudioUrl,
             feedback: turnFeedback,
             phonemeAnalysis,
+            antiCheatAudit,
             rubrics: parsedRubrics,
           },
         };
@@ -971,6 +1012,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               vi: activeBreach ? `${activeBreach.reasonVi} | ${turnFeedback}` : turnFeedback,
               en: activeBreach ? `${activeBreach.reasonEn} | ${turnFeedback}` : turnFeedback,
               sandbag_flag: activeBreach ? 'SANDBAG_DETECTED' : null,
+              scripted_flag: antiCheatAudit?.isScriptedReadingSuspected ? 'SCRIPTED_READING' : null,
             },
             live_status: 'FINISHED',
           })
@@ -1040,6 +1082,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
             vi: breachCurr ? `${breachCurr.reasonVi} | ${turnFeedback}` : turnFeedback,
             en: breachCurr ? `${breachCurr.reasonEn} | ${turnFeedback}` : turnFeedback,
             sandbag_flag: breachCurr ? 'SANDBAG_DETECTED' : null,
+            scripted_flag: antiCheatAudit?.isScriptedReadingSuspected ? 'SCRIPTED_READING' : null,
           },
           live_status: 'FINISHED',
         })
@@ -1079,7 +1122,15 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
 
   const activeDebateStep = DEBATE_STEPS[debateStepIdx];
   const currentStepIndex =
-    phase === 'CHECKIN' ? 1 : phase === 'PREP_LOCKED' ? 2 : phase === 'RECORDING' ? 3 : phase === 'GRADING' ? 4 : 5;
+    phase === 'CHECKIN' || phase === 'SELFIE_GATE'
+      ? 1
+      : phase === 'PREP_LOCKED'
+      ? 2
+      : phase === 'RECORDING'
+      ? 3
+      : phase === 'GRADING'
+      ? 4
+      : 5;
 
   const rubricItems = latestEvalDetail?.rubrics
     ? [
@@ -1095,6 +1146,12 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
   const displayFeedbackText = isVi
     ? matchRecord?.ai_feedback?.vi
     : matchRecord?.ai_feedback?.en || matchRecord?.ai_feedback?.vi;
+
+  const activeSelfieDisplayUrl =
+    checkinSelfieUrl ||
+    matchRecord?.prompt_data?.checkin_selfie_url ||
+    matchRecord?.prompt_data?.checkin_selfie_p2 ||
+    '';
 
   return (
     <View style={styles.container}>
@@ -1354,7 +1411,7 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
               <TouchableOpacity
                 style={styles.primaryBtn}
                 disabled={isJoining}
-                onPress={handleCheckInAndCreateMatch}
+                onPress={handleProceedToSelfieOrMatch}
               >
                 {isJoining ? (
                   <ActivityIndicator color="#020617" />
@@ -1365,6 +1422,20 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 )}
               </TouchableOpacity>
             </View>
+          )}
+
+          {phase === 'SELFIE_GATE' && (
+            <SelfieCheckinGate
+              lang={lang}
+              studentCode={studentCode}
+              playerName={studentName}
+              matchLabel={getBilingualText(tournament.title, lang)}
+              onVerified={(url) => {
+                setCheckinSelfieUrl(url);
+                handleCheckInAndCreateMatch(url);
+              }}
+              onCancel={() => setPhase('CHECKIN')}
+            />
           )}
 
           {(phase === 'PREP_LOCKED' || phase === 'RECORDING') && matchRecord && (
@@ -1472,16 +1543,53 @@ export default function ArenaStageScreen({ tournament, lang = 'vi', onBack }: Pr
                 </View>
               )}
 
-              <Text style={styles.resultEyebrow}>
-                🏆 {isVi ? 'PHIẾU ĐIỂM KIỂM ĐỊNH CHÍNH THỨC' : 'OFFICIAL VERIFIED SCORECARD'}
-              </Text>
-              <Text style={[styles.finalScoreText, sandbagAlert && { color: '#F43F5E' }]}>
-                {sandbagAlert
-                  ? isVi
-                    ? '0 (VÔ HIỆU HÓA BẢNG THẤP)'
-                    : '0 (LOWER-BRACKET WIN VOIDED)'
-                  : `${matchRecord.final_score || matchRecord.player1_score} / 100`}
-              </Text>
+              {latestEvalDetail?.antiCheatAudit?.isScriptedReadingSuspected && (
+                <View style={styles.sandbagBanner}>
+                  <Text style={styles.sandbagTitle}>
+                    {isVi
+                      ? `🚨 CẢNH BÁO ĐỌC VĂN BẢN SOẠN SẴN (${latestEvalDetail.antiCheatAudit.scriptedConfidence || 80}%)`
+                      : `🚨 SCRIPTED-READING SUSPECTED (${latestEvalDetail.antiCheatAudit.scriptedConfidence || 80}% CONFIDENCE)`}
+                  </Text>
+                  <Text style={styles.sandbagDesc}>
+                    {latestEvalDetail.antiCheatAudit.scriptedReadingReason}
+                  </Text>
+                </View>
+              )}
+
+              <View style={styles.scorecardHeaderRow}>
+                {activeSelfieDisplayUrl && Platform.OS === 'web' && (
+                  <View style={styles.selfieThumbBox}>
+                    {/* @ts-ignore */}
+                    <img
+                      src={activeSelfieDisplayUrl}
+                      alt="Check-in Selfie"
+                      style={{
+                        width: 64,
+                        height: 64,
+                        borderRadius: 32,
+                        objectFit: 'cover',
+                        border: '2px solid #10B981',
+                      }}
+                    />
+                    <Text style={styles.selfieVerifiedTag}>
+                      {isVi ? '📸 Đã xác thực mặt' : '📸 Face Verified'}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={{ flex: 1, alignItems: 'center' }}>
+                  <Text style={styles.resultEyebrow}>
+                    🏆 {isVi ? 'PHIẾU ĐIỂM KIỂM ĐỊNH CHÍNH THỨC' : 'OFFICIAL VERIFIED SCORECARD'}
+                  </Text>
+                  <Text style={[styles.finalScoreText, sandbagAlert && { color: '#F43F5E' }]}>
+                    {sandbagAlert
+                      ? isVi
+                        ? '0 (VÔ HIỆU HÓA BẢNG THẤP)'
+                        : '0 (LOWER-BRACKET WIN VOIDED)'
+                      : `${matchRecord.final_score || matchRecord.player1_score} / 100`}
+                  </Text>
+                </View>
+              </View>
 
               <View style={styles.scoreSplitRow}>
                 <View style={styles.splitCell}>
@@ -1837,6 +1945,16 @@ const styles = StyleSheet.create({
 
   gradingTitle: { color: '#FFFFFF', fontSize: 16, fontWeight: '900', textAlign: 'center' },
   gradingSub: { color: '#94A3B8', fontSize: 12.5, textAlign: 'center', maxWidth: 480, lineHeight: 19 },
+
+  scorecardHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    flexWrap: 'wrap',
+  },
+  selfieThumbBox: { alignItems: 'center', gap: 4 },
+  selfieVerifiedTag: { color: '#6EE7B7', fontSize: 10, fontWeight: '800' },
 
   resultEyebrow: { color: '#10B981', fontSize: 11, fontWeight: '800', textAlign: 'center' },
   finalScoreText: { color: '#10B981', fontSize: 30, fontWeight: '900', textAlign: 'center' },
