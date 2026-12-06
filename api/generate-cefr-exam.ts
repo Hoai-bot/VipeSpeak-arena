@@ -44,10 +44,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     ageGroup === 'MIDDLE_SCHOOL'
       ? 'Audience: Middle school students aged 11-15 (CEFR Pre-A1 to B1). Use simple, concrete, everyday school/family vocabulary. NO adult politics, economics, or abstract social issues.'
       : ageGroup === 'HIGH_SCHOOL'
-      ? 'Audience: High school students aged 15-18 (CEFR A1 to C1). Keep scenarios relatable to teenagers (education, AI in study, youth culture, environment, future career choices), while allowing Part 3 to challenge strong students up to C1 critical reasoning.'
-      : 'Audience: University students & adults aged 18+ (CEFR A2 to C2).';
+      ? 'Audience: High school students aged 15-18 (CEFR A1 to C1). Keep scenarios relatable to teenagers (education, AI in study, youth culture, environment, future career choices), allowing Stage 5 to challenge strong students up to C1.'
+      : 'Audience: University students & adults aged 18+ (CEFR A1 to C2).';
 
-  const systemPrompt = `You are a certified CEFR English speaking examiner. Generate a BRAND NEW, non-repeatable 3-part speaking placement test.
+  const systemPrompt = `You are a certified CEFR English speaking examiner. Generate a BRAND NEW, non-repeatable 5-stage speaking placement benchmark.
 - ${ageGuideline}
 - Topic Domain: ${randomDomain}
 - Unique Exam Seed: ${uniqueNonce} (Student: ${studentCode})
@@ -56,17 +56,25 @@ Return ONLY valid JSON with this exact schema (no markdown):
 {
   "examSeed": "${uniqueNonce}",
   "domain": "${randomDomain}",
-  "part1_readAloud": {
-    "sentence": "One natural English sentence (10-14 words for middle school, 14-22 words for older learners) rich in clear phonemes about ${randomDomain}.",
+  "stage1_readAloud": {
+    "sentence": "One natural English sentence (10-14 words for middle school, 14-20 words for older learners) rich in clear IPA phonemes about ${randomDomain}.",
     "instructionVi": "Đọc to, rõ ràng câu tiếng Anh phía trên:"
   },
-  "part2_situational": {
-    "questionEn": "A level-appropriate speaking prompt about ${randomDomain}.",
-    "hintVi": "Gợi ý ngắn gọn bằng tiếng Việt (không dịch nguyên văn câu hỏi) giúp thí sinh triển khai ý."
+  "stage2_rapidQa": {
+    "questionEn": "A direct, natural everyday question for quick spontaneous reply (15-25s) related to ${randomDomain}.",
+    "hintVi": "Trả lời nhanh, tự nhiên và trực diện vào câu hỏi (15–25 giây)."
   },
-  "part3_critical": {
+  "stage3_storytelling": {
+    "promptEn": "A past-experience storytelling prompt requiring narrative past tenses (e.g., 'Tell a story about a time when...') related to ${randomDomain}.",
+    "hintVi": "Kể lại chuỗi sự kiện đã xảy ra (dùng thì quá khứ: went, was doing, happened...) trong 25–40 giây."
+  },
+  "stage4_roleplay": {
+    "scenarioEn": "A practical real-life spoken roleplay scenario (asking for help, resolving a booking/order issue, or persuading a peer) related to ${randomDomain}.",
+    "hintVi": "Đóng vai nói trực tiếp như đang giao tiếp thực tế (20–35 giây)."
+  },
+  "stage5_reasoning": {
     "motionEn": "An opinion/reasoning prompt scaled strictly to the target age group (${ageGroup}) about ${randomDomain}.",
-    "hintVi": "Hướng dẫn ngắn bằng tiếng Việt cách nêu ý kiến và lý do."
+    "hintVi": "Nêu quan điểm cá nhân kèm lý do và ví dụ thực tế (30–50 giây)."
   }
 }`;
 
@@ -91,6 +99,6 @@ Return ONLY valid JSON with this exact schema (no markdown):
     const parsed = JSON.parse(rawText);
     return res.status(200).json(parsed);
   } catch (err: any) {
-    return res.status(500).json({ error: err?.message || 'Failed to generate dynamic CEFR exam' });
+    return res.status(500).json({ error: err?.message || 'Failed to generate 5-stage CEFR exam' });
   }
 }
