@@ -247,6 +247,7 @@ export default function App() {
 
         {activeRoute === 'DOUBLES' && (
           <DoublesPairScreen
+            lang={appLang}
             initialMode={doublesInitialMode}
             onBack={() => setActiveRoute('ECOSYSTEM')}
             onLaunchTeamMatch={(teamData) => {

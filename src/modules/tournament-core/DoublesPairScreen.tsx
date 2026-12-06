@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import { supabase } from '../../utils/supabase';
+import { AppLang } from '../i18n/translations';
 
 export type PairBattleMode = 'ROLEPLAY' | 'RELAY';
 export type CefrCode = 'A1' | 'A2' | 'B1' | 'B2' | 'C1' | 'C2';
@@ -19,12 +20,14 @@ interface PlayerSlot {
   studentCode: string;
   fullName: string;
   cefrLevel: CefrCode;
+  lockedMinCefr?: CefrCode | null;
   peakScore: number;
   eloRating: number;
   verifyTick: VerifyTick;
 }
 
 interface Props {
+  lang?: AppLang;
   initialMode?: PairBattleMode;
   onBack: () => void;
   onLaunchTeamMatch: (payload: {
@@ -56,38 +59,48 @@ const CEFR_DEFAULT_SCORE: Record<CefrCode, number> = {
 
 const DIVISION_PRESETS: {
   id: CefrCode;
-  label: string;
+  labelVi: string;
+  labelEn: string;
   maxCefrSum: number;
   maxScoreSum: number;
-  desc: string;
+  descVi: string;
+  descEn: string;
 }[] = [
   {
     id: 'A2',
-    label: 'Bảng A2 (Sơ Cấp • Trần ≤ 4.0 bậc)',
+    labelVi: 'Bảng A2 (Sơ Cấp • Trần ≤ 4.0 bậc)',
+    labelEn: 'Division A2 (Elementary • Cap ≤ 4.0)',
     maxCefrSum: 4.0,
     maxScoreSum: 138,
-    desc: 'Phù hợp cặp A2 + A2 hoặc A1 + B1 (Tổng điểm AI ≤ 138đ)',
+    descVi: 'Phù hợp cặp A2 + A2 hoặc A1 + B1 (Tổng điểm AI ≤ 138đ)',
+    descEn: 'For A2 + A2 or A1 + B1 pairs (Combined AI Score ≤ 138)',
   },
   {
     id: 'B1',
-    label: 'Bảng B1 (Trung Cấp • Trần ≤ 6.0 bậc)',
+    labelVi: 'Bảng B1 (Trung Cấp • Trần ≤ 6.0 bậc)',
+    labelEn: 'Division B1 (Intermediate • Cap ≤ 6.0)',
     maxCefrSum: 6.0,
     maxScoreSum: 158,
-    desc: 'Phù hợp cặp B1 + B1 hoặc A2 + B2 (Tổng điểm AI ≤ 158đ)',
+    descVi: 'Phù hợp cặp B1 + B1 hoặc A2 + B2 (Tổng điểm AI ≤ 158đ)',
+    descEn: 'For B1 + B1 or A2 + B2 pairs (Combined AI Score ≤ 158)',
   },
   {
     id: 'B2',
-    label: 'Bảng B2 (Trung Cao Cấp • Trần ≤ 8.0 bậc)',
+    labelVi: 'Bảng B2 (Trung Cao Cấp • Trần ≤ 8.0 bậc)',
+    labelEn: 'Division B2 (Upper-Inter • Cap ≤ 8.0)',
     maxCefrSum: 8.0,
     maxScoreSum: 176,
-    desc: 'Phù hợp cặp B2 + B2 hoặc B1 + C1 (Tổng điểm AI ≤ 176đ)',
+    descVi: 'Phù hợp cặp B2 + B2 hoặc B1 + C1 (Tổng điểm AI ≤ 176đ)',
+    descEn: 'For B2 + B2 or B1 + C1 pairs (Combined AI Score ≤ 176)',
   },
   {
     id: 'C1',
-    label: 'Bảng C1–C2 (Chuyên Sâu • Trần ≤ 12.0 bậc)',
+    labelVi: 'Bảng C1–C2 (Chuyên Sâu • Trần ≤ 12.0 bậc)',
+    labelEn: 'Division C1–C2 (Advanced • Cap ≤ 12.0)',
     maxCefrSum: 12.0,
     maxScoreSum: 200,
-    desc: 'Bảng Open học thuật không giới hạn trần CEFR (Tổng điểm AI ≤ 200đ)',
+    descVi: 'Bảng Open học thuật không giới hạn trần CEFR (Tổng điểm AI ≤ 200đ)',
+    descEn: 'Open academic division with uncapped CEFR ceiling (Combined Score ≤ 200)',
   },
 ];
 
@@ -104,15 +117,27 @@ function normalizeCode(raw: string): string {
   return raw.trim().toUpperCase().replace(/^SPEAK-/, '').trim();
 }
 
-export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLaunchTeamMatch }: Props) {
+export default function DoublesPairScreen({
+  lang = 'vi',
+  initialMode = 'RELAY',
+  onBack,
+  onLaunchTeamMatch,
+}: Props) {
+  const isVi = lang === 'vi';
+
   const [pairMode, setPairMode] = useState<PairBattleMode>(initialMode);
   const [divisionId, setDivisionId] = useState<CefrCode>('B1');
   const [allowLevelGap, setAllowLevelGap] = useState<boolean>(true);
+
+  useEffect(() => {
+    setPairMode(initialMode);
+  }, [initialMode]);
 
   const [p1, setP1] = useState<PlayerSlot>({
     studentCode: '',
     fullName: '',
     cefrLevel: 'B1',
+    lockedMinCefr: null,
     peakScore: 63,
     eloRating: 1200,
     verifyTick: 'GREY',
@@ -122,6 +147,7 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
     studentCode: '',
     fullName: '',
     cefrLevel: 'B1',
+    lockedMinCefr: null,
     peakScore: 63,
     eloRating: 1200,
     verifyTick: 'GREY',
@@ -152,7 +178,11 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
     const rawName = target.fullName.trim();
 
     if (!rawInput && !rawName) {
-      setNoticeMsg(`⚠️ Vui lòng nhập MSSV hoặc Họ tên của Thí sinh ${slot}!`);
+      setNoticeMsg(
+        isVi
+          ? `⚠️ Vui lòng nhập MSSV hoặc Họ tên của Thí sinh ${slot}!`
+          : `⚠️ Please enter Student ID or Full Name for Member ${slot}!`
+      );
       return;
     }
 
@@ -163,7 +193,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
 
       const cleanId = normalizeCode(rawInput);
 
-      // 1. Tra cứu hồ sơ trong bảng profiles
       let profQuery = supabase.from('profiles').select('*');
       if (cleanId) {
         profQuery = profQuery.or(
@@ -177,7 +206,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       const prof = profList && profList.length > 0 ? profList[0] : null;
       const resolvedCode = normalizeCode(String(prof?.student_code || prof?.student_id || cleanId || ''));
 
-      // 2. Ưu tiên tìm bài Kiểm định CEFR chính thức gần nhất (CEFR Official Assessment)
       let officialCefrScore: number | null = null;
       let officialCefrLevel: CefrCode | null = null;
       let latestSoloOrMatchScore: number | null = null;
@@ -195,10 +223,11 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
         if (recentMatches && recentMatches.length > 0) {
           hasVar = recentMatches.some((m: any) => m.live_status === 'VAR_VERIFIED');
 
-          // Tìm bài thi xếp lớp CEFR chính thức trước tiên
-          const cefrExam = recentMatches.find((m: any) =>
-            String(m.round_name || '').toLowerCase().includes('cefr official assessment')
-          );
+          // Nhận diện cả chuẩn cũ ("CEFR Official Assessment") lẫn chuẩn 5 bước ("CEFR 5-Stage Benchmark")
+          const cefrExam = recentMatches.find((m: any) => {
+            const rn = String(m.round_name || '').toLowerCase();
+            return rn.includes('cefr 5-stage benchmark') || rn.includes('cefr official assessment');
+          });
 
           if (cefrExam) {
             const examScore = Number(cefrExam.final_score ?? cefrExam.player1_score ?? 0);
@@ -209,7 +238,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
             }
           }
 
-          // Điểm thi đấu thực tế (chỉ lấy trận SOLO hoặc điểm cá nhân xác thực)
           const validSoloScores = recentMatches
             .filter((m: any) => m.mode === 'SOLO')
             .map((m: any) => Number(m.player1_score ?? m.final_score ?? 0))
@@ -221,7 +249,6 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
         }
       }
 
-      // 3. Xác định điểm chuẩn & bậc CEFR gốc: ưu tiên bài kiểm định CEFR -> profiles -> trận SOLO
       const profCefrRaw = String(prof?.current_cefr || prof?.cefr_level || '').toUpperCase() as CefrCode;
       const hasValidProfCefr = Boolean(CEFR_WEIGHT[profCefrRaw]);
 
@@ -240,16 +267,20 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
         resolvedCefr = scoreToCefr(latestSoloOrMatchScore);
       }
 
-      const tick: VerifyTick = hasVar
-        ? 'GOLD'
-        : officialCefrScore !== null || prof || latestSoloOrMatchScore !== null
-        ? 'BLUE'
-        : 'GREY';
+      // Nếu hồ sơ đã được đôn hạng hoặc xác thực bậc cao hơn, giữ bậc cao nhất để chống hạ bậc
+      if (hasValidProfCefr && CEFR_WEIGHT[profCefrRaw] > CEFR_WEIGHT[resolvedCefr]) {
+        resolvedCefr = profCefrRaw;
+        finalScore = Math.max(finalScore, Number(prof?.peak_score || CEFR_DEFAULT_SCORE[profCefrRaw]));
+      }
+
+      const isVerified = hasVar || officialCefrScore !== null || Boolean(prof) || latestSoloOrMatchScore !== null;
+      const tick: VerifyTick = hasVar ? 'GOLD' : isVerified ? 'BLUE' : 'GREY';
 
       const updatedSlot: PlayerSlot = {
         studentCode: resolvedCode || target.studentCode,
-        fullName: prof?.full_name || target.fullName || `Thí sinh ${resolvedCode}`,
+        fullName: prof?.full_name || target.fullName || (isVi ? `Thí sinh ${resolvedCode}` : `Candidate ${resolvedCode}`),
         cefrLevel: resolvedCefr,
+        lockedMinCefr: isVerified ? resolvedCefr : null,
         peakScore: finalScore,
         eloRating: Number(prof?.elo_rating || 1200),
         verifyTick: tick,
@@ -260,17 +291,27 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
 
       const sourceLabel =
         officialCefrScore !== null
-          ? 'Bài kiểm định CEFR gốc'
+          ? isVi
+            ? 'Báo cáo CEFR Benchmark'
+            : 'CEFR Benchmark Report'
           : prof
-          ? 'Hồ sơ SPEAK-ID'
+          ? isVi
+            ? 'Hồ sơ SPEAK-ID'
+            : 'SPEAK-ID Profile'
           : latestSoloOrMatchScore !== null
-          ? 'Lịch sử thi SOLO'
+          ? isVi
+            ? 'Lịch sử thi SOLO'
+            : 'SOLO Match History'
           : '';
 
       setNoticeMsg(
         sourceLabel
-          ? `✅ Đã tải ${updatedSlot.fullName} (${updatedSlot.studentCode}) • Bậc ${resolvedCefr} (${finalScore}đ — ${sourceLabel})`
-          : `ℹ️ Chưa thấy hồ sơ trên Supabase cho "${rawInput || rawName}", bạn có thể chọn bậc CEFR thủ công.`
+          ? isVi
+            ? `✅ Đã tải ${updatedSlot.fullName} (${updatedSlot.studentCode}) • Bậc ${resolvedCefr} (${finalScore}đ — ${sourceLabel})`
+            : `✅ Loaded ${updatedSlot.fullName} (${updatedSlot.studentCode}) • CEFR ${resolvedCefr} (${finalScore} pts — ${sourceLabel})`
+          : isVi
+          ? `ℹ️ Chưa thấy hồ sơ trên Supabase cho "${rawInput || rawName}", bạn có thể chọn bậc CEFR thủ công.`
+          : `ℹ️ No Supabase profile found for "${rawInput || rawName}"; you may select the CEFR tier manually.`
       );
     } finally {
       setLoadingSlot(null);
@@ -293,7 +334,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       setValidatedResult({
         isValid: false,
         bannerType: 'ERR',
-        bannerText: '❌ THIẾU THÔNG TIN: Vui lòng nhập đầy đủ MSSV của cả 2 thành viên trong cặp!',
+        bannerText: isVi
+          ? '❌ THIẾU THÔNG TIN: Vui lòng nhập đầy đủ MSSV của cả 2 thành viên trong cặp!'
+          : '❌ MISSING DETAILS: Please enter Student IDs for both team members!',
         cefrSum,
         maxCefrSum: activePreset.maxCefrSum,
         scoreSum,
@@ -307,7 +350,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       setValidatedResult({
         isValid: false,
         bannerType: 'ERR',
-        bannerText: '❌ TRÙNG THÀNH VIÊN: Hai thành viên trong cặp phải là 2 thí sinh khác nhau (không nhập trùng 1 MSSV)!',
+        bannerText: isVi
+          ? '❌ TRÙNG THÀNH VIÊN: Hai thành viên trong cặp phải là 2 thí sinh khác nhau (không nhập trùng 1 MSSV)!'
+          : '❌ DUPLICATE MEMBER: Both slots must be two distinct participants (cannot use the same Student ID)!',
         cefrSum,
         maxCefrSum: activePreset.maxCefrSum,
         scoreSum,
@@ -321,7 +366,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       setValidatedResult({
         isValid: false,
         bannerType: 'ERR',
-        bannerText: `❌ LỆCH TRÌNH ĐỘ QUÁ MỨC (${p1.cefrLevel} + ${p2.cefrLevel}): Quy chế chống "gánh đội" chỉ cho phép chênh lệch tối đa ${maxGapAllowed} bậc CEFR!`,
+        bannerText: isVi
+          ? `❌ LỆCH TRÌNH ĐỘ QUÁ MỨC (${p1.cefrLevel} + ${p2.cefrLevel}): Quy chế chống "gánh đội" chỉ cho phép chênh lệch tối đa ${maxGapAllowed} bậc CEFR!`
+          : `❌ EXCESSIVE SKILL GAP (${p1.cefrLevel} + ${p2.cefrLevel}): Anti-boosting rules allow a maximum gap of ${maxGapAllowed} CEFR tier(s)!`,
         cefrSum,
         maxCefrSum: activePreset.maxCefrSum,
         scoreSum,
@@ -335,7 +382,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       setValidatedResult({
         isValid: false,
         bannerType: 'ERR',
-        bannerText: `❌ VƯỢT TRẦN BẢNG ${divisionId}: Tổng cặp (${cefrSum} bậc / ${scoreSum}đ) vượt giới hạn cho phép (${activePreset.maxCefrSum} bậc / ${activePreset.maxScoreSum}đ)!`,
+        bannerText: isVi
+          ? `❌ VƯỢT TRẦN BẢNG ${divisionId}: Tổng cặp (${cefrSum} bậc / ${scoreSum}đ) vượt giới hạn cho phép (${activePreset.maxCefrSum} bậc / ${activePreset.maxScoreSum}đ)!`
+          : `❌ EXCEEDS DIVISION ${divisionId} CAP: Combined rating (${cefrSum} tiers / ${scoreSum} pts) exceeds the limit (${activePreset.maxCefrSum} tiers / ${activePreset.maxScoreSum} pts)!`,
         cefrSum,
         maxCefrSum: activePreset.maxCefrSum,
         scoreSum,
@@ -349,7 +398,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       setValidatedResult({
         isValid: true,
         bannerType: 'WARN',
-        bannerText: `⚠️ ĐỦ ĐIỀU KIỆN ĐIỂM (${p1.cefrLevel} + ${p2.cefrLevel} = ${cefrSum} bậc) NHƯNG CÓ THÍ SINH TICK XÁM — Khuyến nghị làm 1 bài test CEFR Lab trước khi vào giải chính thức!`,
+        bannerText: isVi
+          ? `⚠️ ĐỦ ĐIỀU KIỆN ĐIỂM (${p1.cefrLevel} + ${p2.cefrLevel} = ${cefrSum} bậc) NHƯNG CÓ THÍ SINH TICK XÁM — Khuyến nghị làm 1 bài test CEFR Lab trước khi vào giải chính thức!`
+          : `⚠️ ELIGIBLE BY RATING (${p1.cefrLevel} + ${p2.cefrLevel} = ${cefrSum} tiers) WITH UNVERIFIED GREY TICK — Completing a 5-stage CEFR Benchmark is recommended before official matches!`,
         cefrSum,
         maxCefrSum: activePreset.maxCefrSum,
         scoreSum,
@@ -362,7 +413,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
     setValidatedResult({
       isValid: true,
       bannerType: 'OK',
-      bannerText: `✅ HỢP LỆ CHUẨN CEFR (${p1.cefrLevel} + ${p2.cefrLevel}) — Cặp đôi đủ điều kiện thi đấu ${pairMode === 'RELAY' ? 'Tiếp Sức Relay 2vs2' : 'Nhập Vai Roleplay'} Bảng ${divisionId}!`,
+      bannerText: isVi
+        ? `✅ HỢP LỆ CHUẨN CEFR (${p1.cefrLevel} + ${p2.cefrLevel}) — Cặp đôi đủ điều kiện thi đấu ${pairMode === 'RELAY' ? 'Tiếp Sức Relay 2vs2' : 'Nhập Vai Roleplay'} Bảng ${divisionId}!`
+        : `✅ CEFR VERIFIED (${p1.cefrLevel} + ${p2.cefrLevel}) — Pair is eligible to compete in Division ${divisionId} ${pairMode === 'RELAY' ? '2v2 Relay' : 'Roleplay'}!`,
       cefrSum,
       maxCefrSum: activePreset.maxCefrSum,
       scoreSum,
@@ -388,7 +441,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
     }
     return (
       <View style={[styles.tickBadge, { borderColor: '#94A3B8', backgroundColor: 'rgba(148,163,184,0.16)' }]}>
-        <Text style={[styles.tickText, { color: '#CBD5E1' }]}>⚪ CHƯA XÁC THỰC</Text>
+        <Text style={[styles.tickText, { color: '#CBD5E1' }]}>
+          {isVi ? '⚪ CHƯA XÁC THỰC' : '⚪ UNVERIFIED'}
+        </Text>
       </View>
     );
   };
@@ -397,20 +452,28 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
     <View style={styles.playerBox}>
       <View style={styles.playerHeader}>
         <Text style={styles.playerTitle}>
-          {slotNum === 1 ? '👤 THÀNH VIÊN 1 (ANCHOR)' : '👤 THÀNH VIÊN 2 (PARTNER)'}
+          {slotNum === 1
+            ? isVi
+              ? '👤 THÀNH VIÊN 1 (ANCHOR)'
+              : '👤 MEMBER 1 (ANCHOR)'
+            : isVi
+            ? '👤 THÀNH VIÊN 2 (PARTNER)'
+            : '👤 MEMBER 2 (PARTNER)'}
         </Text>
         {renderTickBadge(player.verifyTick)}
       </View>
 
-      <Text style={styles.label}>Mã MSSV / SPEAK-ID:</Text>
+      <Text style={styles.label}>
+        {isVi ? 'Mã MSSV / SPEAK-ID:' : 'Student ID / SPEAK-ID:'}
+      </Text>
       <View style={{ flexDirection: 'row', gap: 6 }}>
         <TextInput
           style={[styles.input, { flex: 1 }]}
-          placeholder="VD: 2685012..."
+          placeholder={isVi ? 'VD: 2685012...' : 'e.g., 2685012...'}
           placeholderTextColor="#64748B"
           autoCapitalize="characters"
           value={player.studentCode}
-          onChangeText={(txt) => setPlayer({ ...player, studentCode: txt })}
+          onChangeText={(txt) => setPlayer({ ...player, studentCode: txt, lockedMinCefr: null })}
           onSubmitEditing={() => handleLookupPlayer(slotNum)}
         />
         <TouchableOpacity
@@ -421,17 +484,17 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
           {loadingSlot === slotNum ? (
             <ActivityIndicator size="small" color="#38BDF8" />
           ) : (
-            <Text style={styles.lookupBtnText}>🔍 Tra Cứu</Text>
+            <Text style={styles.lookupBtnText}>{isVi ? '🔍 Tra Cứu' : '🔍 Lookup'}</Text>
           )}
         </TouchableOpacity>
       </View>
 
       <View style={styles.twoCol}>
         <View style={{ flex: 1, minWidth: 130 }}>
-          <Text style={styles.label}>Họ và tên:</Text>
+          <Text style={styles.label}>{isVi ? 'Họ và tên:' : 'Full Name:'}</Text>
           <TextInput
             style={styles.input}
-            placeholder="Tên thí sinh..."
+            placeholder={isVi ? 'Tên thí sinh...' : 'Participant name...'}
             placeholderTextColor="#64748B"
             value={player.fullName}
             onChangeText={(txt) => setPlayer({ ...player, fullName: txt })}
@@ -439,38 +502,59 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
           />
         </View>
         <View style={{ width: 95 }}>
-          <Text style={styles.label}>Điểm Chuẩn CEFR:</Text>
+          <Text style={styles.label}>{isVi ? 'Điểm Chuẩn CEFR:' : 'CEFR Score:'}</Text>
           <TextInput
             style={styles.input}
             keyboardType="numeric"
             value={String(player.peakScore)}
             onChangeText={(txt) => {
               const num = Number(txt) || 0;
-              setPlayer({ ...player, peakScore: num, cefrLevel: scoreToCefr(num) });
+              const derived = scoreToCefr(num);
+              if (player.lockedMinCefr && CEFR_WEIGHT[derived] < CEFR_WEIGHT[player.lockedMinCefr]) {
+                setNoticeMsg(
+                  isVi
+                    ? `🔒 Hồ sơ SPEAK-ID đã khóa sàn tối thiểu bậc ${player.lockedMinCefr}, không thể hạ điểm thấp hơn!`
+                    : `🔒 SPEAK-ID floor is locked at CEFR ${player.lockedMinCefr} and cannot be lowered!`
+                );
+                return;
+              }
+              setPlayer({ ...player, peakScore: num, cefrLevel: derived });
             }}
           />
         </View>
       </View>
 
-      <Text style={styles.label}>Bậc Năng Lực CEFR (Khung Châu Âu):</Text>
+      <Text style={styles.label}>
+        {isVi ? 'Bậc Năng Lực CEFR (Khung Châu Âu):' : 'CEFR Proficiency Level:'}
+      </Text>
       <View style={styles.cefrRow}>
-        {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as CefrCode[]).map((lvl) => (
-          <TouchableOpacity
-            key={lvl}
-            style={[styles.cefrChip, player.cefrLevel === lvl && styles.cefrChipActive]}
-            onPress={() =>
-              setPlayer({
-                ...player,
-                cefrLevel: lvl,
-                peakScore: CEFR_DEFAULT_SCORE[lvl],
-              })
-            }
-          >
-            <Text style={[styles.cefrChipText, player.cefrLevel === lvl && styles.cefrChipTextActive]}>
-              {lvl} ({CEFR_WEIGHT[lvl].toFixed(1)})
-            </Text>
-          </TouchableOpacity>
-        ))}
+        {(['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as CefrCode[]).map((lvl) => {
+          const isBelowFloor =
+            Boolean(player.lockedMinCefr) &&
+            CEFR_WEIGHT[lvl] < CEFR_WEIGHT[player.lockedMinCefr as CefrCode];
+          return (
+            <TouchableOpacity
+              key={lvl}
+              disabled={isBelowFloor}
+              style={[
+                styles.cefrChip,
+                player.cefrLevel === lvl && styles.cefrChipActive,
+                isBelowFloor && { opacity: 0.35 },
+              ]}
+              onPress={() =>
+                setPlayer({
+                  ...player,
+                  cefrLevel: lvl,
+                  peakScore: CEFR_DEFAULT_SCORE[lvl],
+                })
+              }
+            >
+              <Text style={[styles.cefrChipText, player.cefrLevel === lvl && styles.cefrChipTextActive]}>
+                {lvl} ({CEFR_WEIGHT[lvl].toFixed(1)})
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
@@ -480,28 +564,44 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
       <View style={styles.innerMax}>
         <View style={styles.header}>
           <TouchableOpacity style={styles.backBtn} onPress={onBack}>
-            <Text style={styles.backText}>← TRANG CHỦ</Text>
+            <Text style={styles.backText}>{isVi ? '← TRANG CHỦ' : '← HOME'}</Text>
           </TouchableOpacity>
-          <Text style={styles.headerTitle}>🤝 GHÉP CẶP ĐẤU ĐÔI & TIẾP SỨC CHUẨN CEFR</Text>
+          <Text style={styles.headerTitle}>
+            {isVi
+              ? '🤝 GHÉP CẶP ĐẤU ĐÔI & TIẾP SỨC CHUẨN CEFR'
+              : '🤝 CEFR DOUBLES & RELAY TEAM MATCHMAKING'}
+          </Text>
           <View style={{ width: 85 }} />
         </View>
 
         <ScrollView contentContainerStyle={{ paddingBottom: 60 }}>
           <View style={styles.card}>
-            <Text style={styles.cardTitle}>⚖️ THẨM ĐỊNH ĐỘI HÌNH 2VS2 (ROLEPLAY & RELAY)</Text>
+            <Text style={styles.cardTitle}>
+              {isVi
+                ? '⚖️ THẨM ĐỊNH ĐỘI HÌNH 2VS2 (ROLEPLAY & RELAY)'
+                : '⚖️ 2V2 TEAM ROSTER AUDIT (ROLEPLAY & RELAY)'}
+            </Text>
             <Text style={styles.cardSub}>
-              Hệ thống đối chiếu bậc CEFR (A1–C2) và điểm kiểm định gốc của 2 thành viên để ghép cặp cân bằng (VD: cặp B1 + B1 đấu với cặp B1 + B1 khác), ngăn chặn tình trạng lệch trình quá mức.
+              {isVi
+                ? 'Hệ thống đối chiếu bậc CEFR (A1–C2) và điểm kiểm định gốc của 2 thành viên để ghép cặp cân bằng (VD: cặp B1 + B1 đấu với cặp B1 + B1 khác), ngăn chặn tình trạng lệch trình quá mức.'
+                : 'Cross-checks both members’ CEFR tiers (A1–C2) and verified benchmark scores to ensure fair 2v2 matchmaking and prevent team boosting.'}
             </Text>
 
-            <Text style={styles.label}>1. Chọn Thể Thức Thi Đấu Cặp Đôi:</Text>
+            <Text style={styles.label}>
+              {isVi ? '1. Chọn Thể Thức Thi Đấu Cặp Đôi:' : '1. Select Doubles Competition Format:'}
+            </Text>
             <View style={styles.modeSwitchRow}>
               <TouchableOpacity
                 style={[styles.modeCard, pairMode === 'RELAY' && styles.modeCardActiveGreen]}
                 onPress={() => setPairMode('RELAY')}
               >
-                <Text style={styles.modeTitle}>🏃 TIẾP SỨC ĐỒNG ĐỘI (RELAY 2VS2)</Text>
+                <Text style={styles.modeTitle}>
+                  {isVi ? '🏃 TIẾP SỨC ĐỒNG ĐỘI (RELAY 2VS2)' : '🏃 TEAM RELAY (2V2)'}
+                </Text>
                 <Text style={styles.modeDesc}>
-                  2 thí sinh nối tiếp lập luận theo chuỗi thời gian, cộng hưởng điểm mạch lạc & từ vựng.
+                  {isVi
+                    ? '2 thí sinh nối tiếp lập luận theo chuỗi thời gian, cộng hưởng điểm mạch lạc & từ vựng.'
+                    : 'Two speakers build a continuous argument sequentially, combining coherence and lexical range.'}
                 </Text>
               </TouchableOpacity>
 
@@ -509,14 +609,20 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
                 style={[styles.modeCard, pairMode === 'ROLEPLAY' && styles.modeCardActiveSky]}
                 onPress={() => setPairMode('ROLEPLAY')}
               >
-                <Text style={styles.modeTitle}>🎭 NHẬP VAI CẶP ĐÔI (ROLEPLAY)</Text>
+                <Text style={styles.modeTitle}>
+                  {isVi ? '🎭 NHẬP VAI CẶP ĐÔI (ROLEPLAY)' : '🎭 DUO ROLEPLAY'}
+                </Text>
                 <Text style={styles.modeDesc}>
-                  2 thí sinh đối thoại xử lý tình huống thực tế (Phỏng vấn, Đàm phán, Dịch vụ).
+                  {isVi
+                    ? '2 thí sinh đối thoại xử lý tình huống thực tế (Phỏng vấn, Đàm phán, Dịch vụ).'
+                    : 'Two speakers interact live to resolve a practical scenario (interview, negotiation, customer service).'}
                 </Text>
               </TouchableOpacity>
             </View>
 
-            <Text style={[styles.label, { marginTop: 12 }]}>2. Chọn Bảng Đấu & Trần Điểm CEFR:</Text>
+            <Text style={[styles.label, { marginTop: 12 }]}>
+              {isVi ? '2. Chọn Bảng Đấu & Trần Điểm CEFR:' : '2. Select Division & CEFR Rating Cap:'}
+            </Text>
             <View style={styles.presetGrid}>
               {DIVISION_PRESETS.map((div) => (
                 <TouchableOpacity
@@ -525,10 +631,10 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
                   onPress={() => setDivisionId(div.id)}
                 >
                   <Text style={[styles.presetTitle, divisionId === div.id && { color: '#020617' }]}>
-                    {div.label}
+                    {isVi ? div.labelVi : div.labelEn}
                   </Text>
                   <Text style={[styles.presetSub, divisionId === div.id && { color: '#0F172A' }]}>
-                    {div.desc}
+                    {isVi ? div.descVi : div.descEn}
                   </Text>
                 </TouchableOpacity>
               ))}
@@ -540,8 +646,12 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
             >
               <Text style={styles.toleranceText}>
                 {allowLevelGap
-                  ? '☑️ Cho phép ghép lệch tối đa 1 bậc CEFR (VD: A2 + B2 tương đương cặp B1 + B1)'
-                  : '🔒 Bắt buộc đồng hạng CEFR (Chỉ ghép B1 + B1, B2 + B2...)'}
+                  ? isVi
+                    ? '☑️ Cho phép ghép lệch tối đa 1 bậc CEFR (VD: A2 + B2 tương đương cặp B1 + B1)'
+                    : '☑️ Allow up to 1-tier CEFR gap (e.g., A2 + B2 balances against B1 + B1)'
+                  : isVi
+                  ? '🔒 Bắt buộc đồng hạng CEFR (Chỉ ghép B1 + B1, B2 + B2...)'
+                  : '🔒 Strict same-tier pairing only (B1 + B1, B2 + B2...)'}
               </Text>
             </TouchableOpacity>
 
@@ -558,32 +668,43 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
 
             <TouchableOpacity style={styles.validateBtn} onPress={handleValidateTeam}>
               <Text style={styles.validateBtnText}>
-                ⚡ KIỂM TRA TRẦN CEFR & XÁC NHẬN ĐỘI HÌNH {pairMode}
+                {isVi
+                  ? `⚡ KIỂM TRA TRẦN CEFR & XÁC NHẬN ĐỘI HÌNH ${pairMode}`
+                  : `⚡ VERIFY CEFR CAP & CONFIRM ${pairMode} ROSTER`}
               </Text>
             </TouchableOpacity>
 
             {validatedResult && (
               <View style={styles.resultBox}>
                 <View style={styles.resultHeader}>
-                  <Text style={styles.resultTitle}>📊 KẾT QUẢ THẨM ĐỊNH CẶP ĐẤU</Text>
-                  <Text style={styles.teamCodeTag}>MÃ ĐỘI: {validatedResult.teamCode}</Text>
+                  <Text style={styles.resultTitle}>
+                    {isVi ? '📊 KẾT QUẢ THẨM ĐỊNH CẶP ĐẤU' : '📊 TEAM ELIGIBILITY AUDIT RESULT'}
+                  </Text>
+                  <Text style={styles.teamCodeTag}>
+                    {isVi ? `MÃ ĐỘI: ${validatedResult.teamCode}` : `TEAM ID: ${validatedResult.teamCode}`}
+                  </Text>
                 </View>
 
                 <View style={styles.metricsRow}>
                   <View style={styles.metricCell}>
-                    <Text style={styles.metricLabel}>TỔNG BẬC CEFR CẶP</Text>
+                    <Text style={styles.metricLabel}>
+                      {isVi ? 'TỔNG BẬC CEFR CẶP' : 'COMBINED CEFR TIERS'}
+                    </Text>
                     <Text style={[styles.metricValue, { color: '#38BDF8' }]}>
                       {validatedResult.cefrSum.toFixed(1)} / {validatedResult.maxCefrSum.toFixed(1)}
                     </Text>
                   </View>
                   <View style={styles.metricCell}>
-                    <Text style={styles.metricLabel}>TỔNG ĐIỂM AI CẶP</Text>
+                    <Text style={styles.metricLabel}>
+                      {isVi ? 'TỔNG ĐIỂM AI CẶP' : 'COMBINED AI SCORE'}
+                    </Text>
                     <Text style={[styles.metricValue, { color: '#FACC15' }]}>
-                      {validatedResult.scoreSum} / {validatedResult.maxScoreSum}đ
+                      {validatedResult.scoreSum} / {validatedResult.maxScoreSum}
+                      {isVi ? 'đ' : ' pts'}
                     </Text>
                   </View>
                   <View style={styles.metricCell}>
-                    <Text style={styles.metricLabel}>ĐỘI HÌNH</Text>
+                    <Text style={styles.metricLabel}>{isVi ? 'ĐỘI HÌNH' : 'LINEUP'}</Text>
                     <Text style={[styles.metricValue, { color: '#10B981' }]}>
                       {p1.cefrLevel} + {p2.cefrLevel}
                     </Text>
@@ -617,7 +738,9 @@ export default function DoublesPairScreen({ initialMode = 'RELAY', onBack, onLau
                     }
                   >
                     <Text style={styles.launchMatchBtnText}>
-                      ⚔️ ĐƯA CẶP ĐÔI VÀO SÀN ĐẤU {pairMode} NGAY ➔
+                      {isVi
+                        ? `⚔️ ĐƯA CẶP ĐÔI VÀO SÀN ĐẤU ${pairMode} NGAY ➔`
+                        : `⚔️ ENTER ${pairMode} ARENA STAGE NOW ➔`}
                     </Text>
                   </TouchableOpacity>
                 )}
