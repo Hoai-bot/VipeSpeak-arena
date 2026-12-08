@@ -1018,6 +1018,50 @@ function hasSentenceMainVerb(spokenWords: string[]): boolean {
   return false;
 }
 
+function isValidConversationalEllipsis(sentLower: string, sTokens: string[]): boolean {
+  const firstTwo = `${sTokens[0] || ''} ${sTokens[1] || ''}`.trim();
+  const firstThree = `${sTokens[0] || ''} ${sTokens[1] || ''} ${sTokens[2] || ''}`.trim();
+
+  // 1. Cấu trúc đề xuất / gợi ý tự nhiên (không cần S + V): How about..., What about..., Why not...
+  if (
+    firstTwo === 'how about' ||
+    firstTwo === 'what about' ||
+    firstTwo === 'why not' ||
+    firstTwo === 'maybe on' ||
+    firstTwo === 'maybe this' ||
+    firstTwo === 'maybe next' ||
+    firstTwo === 'sounds good' ||
+    firstTwo === 'sounds great' ||
+    firstThree === 'that sounds great' ||
+    firstThree === 'that sounds good'
+  ) {
+    return true;
+  }
+
+  // 2. Các cụm từ phản hồi / chào hỏi / cảm thán tự nhiên trong hội thoại
+  const conversationalPhrases = [
+    'nice to meet you',
+    'glad to meet you',
+    'good to see you',
+    'no problem at all',
+    'not at all',
+    'of course not',
+    'same to you',
+    'see you later',
+    'see you tomorrow',
+    'see you soon',
+    'have a nice day',
+    'have a great weekend',
+    'thank you so much',
+    'thanks a lot',
+    'good idea',
+    'great idea',
+    'fair enough',
+  ];
+
+  return conversationalPhrases.some((ph) => sentLower.includes(ph));
+}
+
 function detectSentenceFragments(
   rawTranscript: string,
   spokenWords: string[],
@@ -1031,8 +1075,8 @@ function detectSentenceFragments(
 
   let tokenOffset = 0;
   for (const sent of sentences) {
-    const sTokens = sent
-      .toLowerCase()
+    const sentLower = sent.toLowerCase().trim();
+    const sTokens = sentLower
       .replace(/[^a-z0-9\s']/g, ' ')
       .split(/\s+/)
       .filter(Boolean);
@@ -1043,8 +1087,9 @@ function detectSentenceFragments(
     const lastTokenIdx = Math.min(spokenWords.length - 1, tokenOffset + sTokens.length - 1);
     const firstTokenIdx = Math.min(spokenWords.length - 1, tokenOffset);
     const hasMainVerb = hasSentenceMainVerb(sTokens);
+    const isEllipsisValid = isValidConversationalEllipsis(sentLower, sTokens);
 
-    if (!hasMainVerb && sTokens.length >= 3) {
+    if (!hasMainVerb && !isEllipsisValid && sTokens.length >= 3) {
       const targetIdx = firstWord.endsWith('ing') ? firstTokenIdx : lastTokenIdx;
       const targetWord = spokenWords[targetIdx] || sTokens[0];
       fragmentErrors.push({
