@@ -1,4 +1,4 @@
-// api/grade-audio.ts
+// api/grade-audio.ts (VipeSpeak-Arena - Balanced Synced Criteria + Bilingual vi/en + TelemetryV2)
 export const config = {
   runtime: 'edge',
 };
@@ -143,27 +143,200 @@ export function detectPhoneticTrap(
 }
 
 // =========================================================================
-// 🎓 TRẦN ĐIỂM CHUẨN HÓA THEO ĐỘ KHÓ CẤP ĐỘ CEFR CỦA ĐỀ BÀI
+// 🎓 ĐỒNG BỘ ĐIỂM TỔNG THEO ĐÚNG 6 TIÊU CHÍ RUBRICS (KHÔNG CẮT NGANG TRẦN)
 // =========================================================================
-const CEFR_DIFFICULTY_CAP: Record<string, number> = {
-  A1: 72,
-  A2: 80,
-  B1: 88,
-  B2: 94,
-  C1: 99,
-  C2: 100,
-};
+function finalizeCalibratedScore(rawScore: number): number {
+  return Math.max(15, Math.min(100, Math.round(rawScore)));
+}
 
-function applyCefrDifficultyCap(rawScore: number, cefrLevel: string, isPlacementExam: boolean = false): number {
-  if (isPlacementExam) {
-    return Math.min(100, Math.round(rawScore));
+export interface SyncedCriteriaInput {
+  pronunciation: number;
+  intonation: number;
+  fluency: number;
+  vocab: number;
+  grammar: number;
+  content: number;
+  wordCount: number;
+  targetMinWords: number;
+  hasMainVerb: boolean;
+  isFreeSpeechMode: boolean;
+  isOffTopic: boolean;
+  isParroting: boolean;
+  isEn: boolean;
+  weights?: {
+    pronunciation: number;
+    intonation: number;
+    fluency: number;
+    vocab: number;
+    grammar: number;
+    content: number;
+  };
+}
+
+export interface SyncedCriteriaOutput {
+  score: number;
+  criteria: {
+    pronunciation: number;
+    intonation: number;
+    vocabulary: number;
+    grammar: number;
+    fluency: number;
+    content: number;
+  };
+  penaltyNote: string;
+}
+
+export function applySyncedCriteriaAndScore(input: SyncedCriteriaInput): SyncedCriteriaOutput {
+  let finalContent = input.content;
+  let finalFluency = input.fluency;
+  let finalVocab = input.vocab;
+  let penaltyNote = '';
+  const isEn = input.isEn;
+
+  if (input.isOffTopic) {
+    finalContent = Math.min(25, finalContent);
+    finalVocab = Math.min(35, finalVocab);
+    penaltyNote = isEn
+      ? '⚠️ Off-topic response: Content and Vocabulary scores have been adjusted accordingly.'
+      : '⚠️ Bài nói lệch chủ đề nên điểm Nội dung & Từ vựng đã được trừ tương ứng.';
+  } else if (input.isParroting) {
+    finalContent = Math.min(30, finalContent);
+    finalVocab = Math.min(35, finalVocab);
+    penaltyNote = isEn
+      ? '⚠️ You mostly repeated the prompt question: Content and Vocabulary scores have been reduced.'
+      : '⚠️ Bạn mới chỉ lặp lại đề bài nên điểm Nội dung & Từ vựng đã bị trừ.';
+  } else if (input.isFreeSpeechMode) {
+    if (input.wordCount < 8 || !input.hasMainVerb) {
+      finalContent = Math.min(40, finalContent);
+      finalFluency = Math.min(42, finalFluency);
+      penaltyNote = isEn
+        ? `⚠️ Response is too short (${input.wordCount} words) or missing a main verb: Content and Fluency scores were deducted.`
+        : `⚠️ Câu quá ngắn (${input.wordCount} từ) hoặc thiếu động từ chính nên Nội dung & Trôi chảy bị trừ.`;
+    } else if (input.wordCount < 14) {
+      finalContent = Math.min(58, finalContent);
+      finalFluency = Math.min(60, finalFluency);
+      penaltyNote = isEn
+        ? `⚠️ Very short response (${input.wordCount} words). Add 1–2 more sentences to raise Content and Fluency.`
+        : `⚠️ Bài nói còn rất ngắn (${input.wordCount} từ). Hãy mở rộng thêm 1–2 câu để nâng điểm Nội dung & Trôi chảy.`;
+    } else if (input.wordCount < input.targetMinWords) {
+      const shortPenalty = Math.round(((input.targetMinWords - input.wordCount) / input.targetMinWords) * 18);
+      finalContent = Math.max(58, finalContent - shortPenalty);
+      finalFluency = Math.max(62, finalFluency - Math.round(shortPenalty * 0.6));
+      penaltyNote = isEn
+        ? `Response is slightly brief (${input.wordCount}/${input.targetMinWords} recommended words); minor adjustment applied to Content & Fluency.`
+        : `Bài nói hơi ngắn (${input.wordCount}/${input.targetMinWords} từ khuyến nghị) nên đã trừ nhẹ điểm Nội dung & Trôi chảy.`;
+    }
   }
-  const cap = CEFR_DIFFICULTY_CAP[cefrLevel] ?? 94;
-  return Math.min(cap, Math.round(rawScore));
+
+  const w = input.weights || {
+    pronunciation: 0.24,
+    intonation: 0.18,
+    fluency: 0.16,
+    vocab: 0.14,
+    grammar: 0.14,
+    content: 0.14,
+  };
+
+  const score = finalizeCalibratedScore(
+    input.pronunciation * w.pronunciation +
+    input.intonation * w.intonation +
+    finalFluency * w.fluency +
+    finalVocab * w.vocab +
+    input.grammar * w.grammar +
+    finalContent * w.content
+  );
+
+  return {
+    score,
+    criteria: {
+      pronunciation: input.pronunciation,
+      intonation: input.intonation,
+      vocabulary: finalVocab,
+      grammar: input.grammar,
+      fluency: finalFluency,
+      content: finalContent,
+    },
+    penaltyNote,
+  };
 }
 
 // =========================================================================
-// 🛡️ BỘ ĐỆM RATE-LIMIT PHÒNG THI TẬP TRUNG (60 YÊU CẦU / 60 GIÂY / IP NAT)
+// 📊 MODULE GHI LOG TELEMETRY V2 (CHẠY CHUẨN TRÊN VERCEL EDGE RUNTIME)
+// =========================================================================
+export interface GradingTelemetryPayload {
+  appSource?: 'ACADEMY' | 'ARENA';
+  studentCode?: string;
+  stationType?: string;
+  cefrLevel?: string;
+  providerUsed?: string;
+  audioSizeBytes?: number;
+  durationSec?: number;
+  wordCount?: number;
+  wpm?: number | null;
+  avgLogprob?: number;
+  score?: number;
+  isOffTopic?: boolean;
+  isParroting?: boolean;
+  errorCount?: number;
+  transcript?: string;
+  errorWords?: any[];
+  feedback?: string;
+  status?: 'OK' | 'EMPTY_STT' | 'STT_ERROR' | 'TOO_SHORT';
+  errorMessage?: string;
+}
+
+export async function logGradingTelemetryV2(payload: GradingTelemetryPayload): Promise<void> {
+  const supabaseUrl = (process.env.SUPABASE_URL || process.env.EXPO_PUBLIC_SUPABASE_URL || '').trim();
+  const supabaseKey = (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+
+  if (!supabaseUrl || !supabaseKey) {
+    console.error('[TelemetryV2-Arena] Thiếu SUPABASE_URL hoặc SUPABASE_SERVICE_ROLE_KEY');
+    return;
+  }
+
+  try {
+    const res = await fetch(`${supabaseUrl}/rest/v1/grading_telemetry_logs`, {
+      method: 'POST',
+      headers: {
+        apikey: supabaseKey,
+        Authorization: `Bearer ${supabaseKey}`,
+        'Content-Type': 'application/json',
+        Prefer: 'return=minimal',
+      },
+      body: JSON.stringify({
+        app_source: payload.appSource || 'ARENA',
+        student_code: payload.studentCode || null,
+        station_type: payload.stationType || null,
+        cefr_level: payload.cefrLevel || null,
+        provider_used: payload.providerUsed || null,
+        audio_size_bytes: payload.audioSizeBytes ?? null,
+        duration_sec: payload.durationSec ?? null,
+        word_count: payload.wordCount ?? null,
+        wpm: payload.wpm ?? null,
+        avg_logprob: payload.avgLogprob ?? null,
+        score: payload.score ?? null,
+        is_off_topic: Boolean(payload.isOffTopic),
+        is_parroting: Boolean(payload.isParroting),
+        error_count: payload.errorCount ?? 0,
+        transcript: payload.transcript || null,
+        error_words: payload.errorWords || [],
+        feedback: payload.feedback || null,
+        status: payload.status || 'OK',
+        error_message: payload.errorMessage || null,
+      }),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text();
+      console.error(`[TelemetryV2-Arena] Supabase HTTP ${res.status}:`, errText);
+    }
+  } catch (err: any) {
+    console.error('[TelemetryV2-Arena] Fetch error:', err?.message || err);
+  }
+}
+
+// =========================================================================
+// 🛡️ BỘ ĐỆM RATE-LIMIT PHÒNG THI TẬP TRUNG (150 YÊU CẦU / 60 GIÂY / IP NAT)
 // =========================================================================
 interface RateLimitBucket {
   count: number;
@@ -171,7 +344,7 @@ interface RateLimitBucket {
 }
 const rateLimitMap = new Map<string, RateLimitBucket>();
 const RATE_LIMIT_WINDOW_MS = 60 * 1000;
-const MAX_REQUESTS_PER_WINDOW = 60;
+const MAX_REQUESTS_PER_WINDOW = 150;
 
 function checkRateLimit(clientIp: string): { allowed: boolean; remaining: number } {
   const now = Date.now();
@@ -688,7 +861,6 @@ function analyzeSpeechDiagnostics(
     if (discourseMarkers.has(tok)) academicConnectorCount++;
   });
 
-  // Heuristic phát hiện văn bản ChatGPT (nhiều từ nối văn viết + 0 từ đệm + 0 vấp từ trên lượt nói >= 32 từ)
   const lowerFull = meta.transcript.toLowerCase();
   const llmEssayPhrases = [
     'furthermore', 'moreover', 'it is undeniable', 'in conclusion', 'on the other hand',
@@ -987,7 +1159,10 @@ function hasSentenceMainVerb(spokenWords: string[]): boolean {
     'is', 'am', 'are', 'was', 'were', 'have', 'has', 'had', 'do', 'does', 'did',
     'can', 'could', 'will', 'would', 'should', 'may', 'might', 'must',
     'went', 'came', 'saw', 'took', 'made', 'got', 'gave', 'found', 'told', 'met',
-    'bought', 'spent', 'ate', 'drank', 'wrote', 'spoke', 'chose', 'left', 'lost', 'forgot'
+    'bought', 'spent', 'ate', 'drank', 'wrote', 'spoke', 'chose', 'left', 'lost', 'forgot',
+    'ran', 'sat', 'stood', 'slept', 'swam', 'won', 'began', 'drove', 'flew', 'rode',
+    'felt', 'kept', 'heard', 'paid', 'said', 'sold', 'sent', 'knew', 'wore', 'understood',
+    'played', 'worked', 'stayed', 'watched', 'visited', 'helped', 'learned', 'cleaned'
   ]);
 
   const commonVerbs = new Set([
@@ -1022,7 +1197,6 @@ function isValidConversationalEllipsis(sentLower: string, sTokens: string[]): bo
   const firstTwo = `${sTokens[0] || ''} ${sTokens[1] || ''}`.trim();
   const firstThree = `${sTokens[0] || ''} ${sTokens[1] || ''} ${sTokens[2] || ''}`.trim();
 
-  // 1. Cấu trúc đề xuất / gợi ý tự nhiên (không cần S + V): How about..., What about..., Why not...
   if (
     firstTwo === 'how about' ||
     firstTwo === 'what about' ||
@@ -1038,7 +1212,6 @@ function isValidConversationalEllipsis(sentLower: string, sTokens: string[]): bo
     return true;
   }
 
-  // 2. Các cụm từ phản hồi / chào hỏi / cảm thán tự nhiên trong hội thoại
   const conversationalPhrases = [
     'nice to meet you',
     'glad to meet you',
@@ -1503,12 +1676,9 @@ export default async function handler(req: Request) {
     const targetPrompt = formData.get('prompt') || formData.get('targetSentence') || '';
     const stationType = (formData.get('stationType') || 'STATION_1').toUpperCase();
     const cefrLevel = (formData.get('level') || 'B2').toUpperCase();
+    const studentCode = String(formData.get('studentCode') || formData.get('student_code') || '').trim();
     const langParam = String(formData.get('lang') || 'vi').toLowerCase() === 'en' ? 'en' : 'vi';
     const isEn = langParam === 'en';
-
-    const isPlacementExam =
-      targetPrompt.toLowerCase().includes('cefr assessment') ||
-      targetPrompt.toLowerCase().includes('please read aloud clearly:');
 
     let studentPitchData: number[] = [];
     let referencePitchData: number[] = [];
@@ -1530,6 +1700,16 @@ export default async function handler(req: Request) {
 
     const fileSize = typeof audioFile.size === 'number' ? audioFile.size : 0;
     if (fileSize > 0 && fileSize < 500) {
+      await logGradingTelemetryV2({
+        appSource: 'ARENA',
+        studentCode,
+        stationType,
+        cefrLevel,
+        audioSizeBytes: fileSize,
+        score: 0,
+        status: 'TOO_SHORT',
+        errorMessage: 'Audio file < 500 bytes',
+      });
       return new Response(
         JSON.stringify({
           score: 0,
@@ -1569,6 +1749,17 @@ export default async function handler(req: Request) {
     const { transcript, avgLogprob, providerUsed } = sttMeta;
 
     if (!transcript) {
+      await logGradingTelemetryV2({
+        appSource: 'ARENA',
+        studentCode,
+        stationType,
+        cefrLevel,
+        providerUsed,
+        audioSizeBytes: fileSize,
+        score: 0,
+        status: 'EMPTY_STT',
+        errorMessage: 'No speech detected',
+      });
       return new Response(
         JSON.stringify({
           score: 0,
@@ -1768,6 +1959,24 @@ export default async function handler(req: Request) {
       }
 
       const s1Errors = mergePhonemeErrorsIntoList([], phonemeAudit);
+      await logGradingTelemetryV2({
+        appSource: 'ARENA',
+        studentCode,
+        stationType,
+        cefrLevel,
+        providerUsed,
+        audioSizeBytes: fileSize,
+        durationSec: sttMeta.durationSec,
+        wordCount: spokenWords.length,
+        avgLogprob: sttMeta.avgLogprob,
+        score: calculatedScore,
+        errorCount: s1Errors.length,
+        transcript,
+        errorWords: s1Errors,
+        feedback,
+        status: 'OK',
+      });
+
       return new Response(
         JSON.stringify({
           score: calculatedScore,
@@ -1861,6 +2070,24 @@ export default async function handler(req: Request) {
         ? Math.round(s3LexicalPron * 0.5 + phonemeAudit.phonemeAccuracyScore * 0.5)
         : s3LexicalPron;
       const s3Errors = mergePhonemeErrorsIntoList([], phonemeAudit);
+
+      await logGradingTelemetryV2({
+        appSource: 'ARENA',
+        studentCode,
+        stationType,
+        cefrLevel,
+        providerUsed,
+        audioSizeBytes: fileSize,
+        durationSec: sttMeta.durationSec,
+        wordCount: spokenWords.length,
+        avgLogprob: sttMeta.avgLogprob,
+        score: calculatedScore,
+        errorCount: s3Errors.length,
+        transcript,
+        errorWords: s3Errors,
+        feedback,
+        status: 'OK',
+      });
 
       return new Response(
         JSON.stringify({
@@ -2041,30 +2268,32 @@ Return JSON ONLY:
         ? Math.max(48, basePronunciation - Math.min(16, Math.round((mergedDisplayErrors.length / Math.max(15, wordCount)) * 75)))
         : basePronunciation;
 
-      calculatedScore = Math.max(
-        20,
-        Math.min(
-          99,
-          Math.round(
-            finalPronunciation * 0.22 +
-            intonationScore * 0.20 +
-            baseFluency * 0.16 +
-            vocabScore * 0.14 +
-            finalGrammar * 0.14 +
-            contentScore * 0.14
-          )
-        )
-      );
+      const targetMinWordsS4 = Math.max(14, Math.round(diagnostics.wpmBenchmark.targetMinWords * 0.6));
+      const syncedS4 = applySyncedCriteriaAndScore({
+        pronunciation: finalPronunciation,
+        intonation: intonationScore,
+        fluency: baseFluency,
+        vocab: vocabScore,
+        grammar: finalGrammar,
+        content: contentScore,
+        wordCount,
+        targetMinWords: targetMinWordsS4,
+        hasMainVerb: hasMainVerbS4,
+        isFreeSpeechMode: true,
+        isOffTopic: isOffTopicFinal,
+        isParroting: diagnostics.isParroting,
+        isEn,
+        weights: {
+          pronunciation: 0.22,
+          intonation: 0.20,
+          fluency: 0.16,
+          vocab: 0.14,
+          grammar: 0.14,
+          content: 0.14,
+        },
+      });
 
-      if (isOffTopicFinal) {
-        calculatedScore = Math.min(42, calculatedScore);
-      } else if (diagnostics.isParroting) {
-        calculatedScore = Math.min(40, calculatedScore);
-      } else if (wordCount < 8 || !hasMainVerbS4) {
-        calculatedScore = Math.min(42, calculatedScore);
-      } else {
-        calculatedScore = applyCefrDifficultyCap(calculatedScore, cefrLevel, isPlacementExam);
-      }
+      calculatedScore = syncedS4.score;
 
       if (!dynamicFeedback) {
         dynamicFeedback = calculatedScore >= 88
@@ -2074,6 +2303,10 @@ Return JSON ONLY:
           : (isEn
               ? `👍 Response meets baseline expectations [${cefrLevel}]. Expand further with specific examples and connectors.`
               : `👍 Phản hồi đạt yêu cầu [${cefrLevel}], hãy mở rộng thêm chi tiết và từ nối để nâng điểm số.`);
+      }
+
+      if (syncedS4.penaltyNote && !dynamicFeedback.includes(syncedS4.penaltyNote)) {
+        dynamicFeedback = `${dynamicFeedback} ${syncedS4.penaltyNote}`.trim();
       }
 
       if (phonemeAudit?.ipaFeedbackSummary && !isOffTopicFinal) {
@@ -2088,6 +2321,27 @@ Return JSON ONLY:
           : `🚨 CẢNH BÁO ĐỌC VĂN BẢN SOẠN SẴN (${antiCheatAudit.scriptedConfidence}%): ${antiCheatAudit.scriptedReadingReason} | `;
         dynamicFeedback = `${scriptPrefix}${dynamicFeedback}`;
       }
+
+      await logGradingTelemetryV2({
+        appSource: 'ARENA',
+        studentCode,
+        stationType,
+        cefrLevel,
+        providerUsed,
+        audioSizeBytes: fileSize,
+        durationSec: sttMeta.durationSec,
+        wordCount,
+        wpm: diagnostics.wpm,
+        avgLogprob: sttMeta.avgLogprob,
+        score: calculatedScore,
+        isOffTopic: isOffTopicFinal,
+        isParroting: diagnostics.isParroting,
+        errorCount: mergedDisplayErrors.length,
+        transcript,
+        errorWords: mergedDisplayErrors,
+        feedback: dynamicFeedback,
+        status: 'OK',
+      });
 
       return new Response(
         JSON.stringify({
@@ -2108,14 +2362,7 @@ Return JSON ONLY:
           wordAnalysis: buildWordAnalysisArray(transcript, mergedDisplayErrors),
           phonemeAnalysis: phonemeAudit,
           provider: providerUsed,
-          criteria: {
-            pronunciation: finalPronunciation,
-            intonation: intonationScore,
-            vocabulary: vocabScore,
-            grammar: finalGrammar,
-            fluency: baseFluency,
-            content: contentScore
-          }
+          criteria: syncedS4.criteria
         }),
         {
           status: 200,
@@ -2366,32 +2613,24 @@ Return JSON ONLY:
         ? Math.min(pronunciationScore, Math.max(48, 88 - Math.min(18, Math.round((mergedDisplayErrors.length / Math.max(12, wordCount)) * 75))))
         : pronunciationScore;
 
-      calculatedScore = Math.max(
-        20,
-        Math.min(
-          99,
-          Math.round(
-            cappedPronunciation * 0.24 +
-            intonationScore * 0.18 +
-            fluencyScore * 0.16 +
-            vocabScore * 0.14 +
-            cappedGrammar * 0.14 +
-            contentScore * 0.14
-          )
-        )
-      );
+      // ✅ ĐỒNG BỘ 100%: Trừ thẳng vào tiêu chí Content / Fluency / Vocab, KHÔNG cắt trần điểm tổng
+      const syncedResult = applySyncedCriteriaAndScore({
+        pronunciation: cappedPronunciation,
+        intonation: intonationScore,
+        fluency: fluencyScore,
+        vocab: vocabScore,
+        grammar: cappedGrammar,
+        content: contentScore,
+        wordCount,
+        targetMinWords: targetFullWords,
+        hasMainVerb,
+        isFreeSpeechMode,
+        isOffTopic: isCompletelyOffTopic,
+        isParroting: diagnostics.isParroting,
+        isEn,
+      });
 
-      if (isCompletelyOffTopic) {
-        calculatedScore = Math.min(42, calculatedScore);
-      } else if (diagnostics.isParroting) {
-        calculatedScore = Math.min(40, calculatedScore);
-      } else if (wordCount < 8 || !hasMainVerb) {
-        calculatedScore = Math.min(45, calculatedScore);
-      } else if (wordCount < 14) {
-        calculatedScore = Math.min(72, calculatedScore);
-      } else {
-        calculatedScore = applyCefrDifficultyCap(calculatedScore, cefrLevel, isPlacementExam);
-      }
+      calculatedScore = syncedResult.score;
 
       if (!dynamicFeedback) {
         if (calculatedScore >= 90) {
@@ -2409,6 +2648,10 @@ Return JSON ONLY:
         }
       }
 
+      if (syncedResult.penaltyNote && !dynamicFeedback.includes(syncedResult.penaltyNote)) {
+        dynamicFeedback = `${dynamicFeedback} ${syncedResult.penaltyNote}`.trim();
+      }
+
       if (phonemeAudit?.ipaFeedbackSummary && !isCompletelyOffTopic) {
         dynamicFeedback = isEn
           ? `${dynamicFeedback} 🔬 IPA Phonetics: ${phonemeAudit.ipaFeedbackSummary}`
@@ -2423,6 +2666,27 @@ Return JSON ONLY:
       }
 
       const wordAnalysis = buildWordAnalysisArray(transcript, mergedDisplayErrors);
+
+      await logGradingTelemetryV2({
+        appSource: 'ARENA',
+        studentCode,
+        stationType,
+        cefrLevel,
+        providerUsed,
+        audioSizeBytes: fileSize,
+        durationSec: sttMeta.durationSec,
+        wordCount,
+        wpm: diagnostics.wpm,
+        avgLogprob: sttMeta.avgLogprob,
+        score: calculatedScore,
+        isOffTopic: isCompletelyOffTopic,
+        isParroting: diagnostics.isParroting,
+        errorCount: mergedDisplayErrors.length,
+        transcript,
+        errorWords: mergedDisplayErrors,
+        feedback: dynamicFeedback,
+        status: 'OK',
+      });
 
       return new Response(
         JSON.stringify({
@@ -2444,14 +2708,7 @@ Return JSON ONLY:
           phonemeAnalysis: phonemeAudit,
           advancedStructures: advancedStructuresUsed,
           provider: providerUsed,
-          criteria: {
-            pronunciation: cappedPronunciation,
-            intonation: intonationScore,
-            vocabulary: vocabScore,
-            grammar: cappedGrammar,
-            fluency: fluencyScore,
-            content: contentScore
-          }
+          criteria: syncedResult.criteria
         }),
         {
           status: 200,
@@ -2464,6 +2721,11 @@ Return JSON ONLY:
       );
     }
   } catch (err: any) {
+    await logGradingTelemetryV2({
+      appSource: 'ARENA',
+      status: 'STT_ERROR',
+      errorMessage: err?.message || 'Unknown error',
+    });
     return new Response(
       JSON.stringify({ error: err.message || 'Serverless grading error' }),
       { status: 500, headers: { 'Content-Type': 'application/json' } }
