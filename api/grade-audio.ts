@@ -2405,7 +2405,22 @@ Return JSON ONLY:
 
       const lowerTranscript = transcript.toLowerCase();
       const lowerPrompt = targetPrompt.toLowerCase();
-      const isFreeSpeechMode = lowerPrompt.includes('mode: free_speech');
+      const modeParam = String(formData.get('mode') || '').toLowerCase();
+const isReadAloudExplicit =
+  lowerPrompt.includes('please read aloud') ||
+  lowerPrompt.includes('mode: read_aloud') ||
+  modeParam === 'read_aloud';
+
+const isFreeSpeechMode =
+  !isReadAloudExplicit &&
+  (
+    lowerPrompt.includes('mode: free_speech') ||
+    modeParam === 'free_speech' ||
+    stationType === 'STATION_2' ||
+    stationType === 'STATION_2_SOLO' ||
+    stationType === 'STATION_2_ROLEPLAY' ||
+    stationType === 'STATION_2_RELAY'
+  );
 
       const targetCleanWords = !isFreeSpeechMode
         ? lowerPrompt.replace(/[^a-z0-9\s']/g, ' ').split(/\s+/).filter(Boolean)
