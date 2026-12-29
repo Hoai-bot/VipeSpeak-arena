@@ -2342,6 +2342,12 @@ Return JSON ONLY:
         feedback: dynamicFeedback,
         status: 'OK',
       });
+      const wordAnalysis = buildWordAnalysisArray(transcript, mergedDisplayErrors);
+const { cleanedErrorWords, cleanedWordAnalysis } = sanitizeArenaFalsePastTenseErrors(
+  transcript,
+  mergedDisplayErrors,
+  wordAnalysis
+);
 
       return new Response(
         JSON.stringify({
