@@ -2358,8 +2358,8 @@ Return JSON ONLY:
             fillerCount: diagnostics.fillerCount,
             ttrScore: diagnostics.ttrScore,
           },
-          errorWords: mergedDisplayErrors,
-          wordAnalysis: buildWordAnalysisArray(transcript, mergedDisplayErrors),
+          errorWords: cleanedErrorWords,
+          wordAnalysis: cleanedWordAnalysis,
           phonemeAnalysis: phonemeAudit,
           provider: providerUsed,
           criteria: syncedS4.criteria
@@ -2681,6 +2681,10 @@ Return JSON ONLY:
       }
 
       const wordAnalysis = buildWordAnalysisArray(transcript, mergedDisplayErrors);
+      const {
+  cleanedErrorWords,
+  cleanedWordAnalysis,
+} = sanitizeArenaFalsePastTenseErrors(transcript, mergedDisplayErrors, wordAnalysis);
 
       await logGradingTelemetryV2({
         appSource: 'ARENA',
@@ -2746,4 +2750,86 @@ Return JSON ONLY:
       { status: 500, headers: { 'Content-Type': 'application/json' } }
     );
   }
+}// =========================================================================
+// 🛡️ MODULE HẬU KIỂM (ARENA): LỌC LỖI BẮT NHẦM THÌ QUÁ KHỨ (VI/EN)
+// =========================================================================
+const ARENA_PRESENT_HABIT_MARKERS =
+  /\b(usually|always|often|sometimes|rarely|seldom|every\s+(day|week|month|year)|now|currently|nowadays|free\s+time|hobby|favorite|favourite|love|like|enjoy|don't\s+need|helps?\s+me)\b/i;
+
+const ARENA_PAST_TENSE_MAP: Record<string, string> = {
+  played: 'play',
+  went: 'go',
+  watched: 'watch',
+  stayed: 'stay',
+  ate: 'eat',
+  drank: 'drink',
+  saw: 'see',
+  bought: 'buy',
+  spent: 'spend',
+  made: 'make',
+  took: 'take',
+  came: 'come',
+  met: 'meet',
+  had: 'have',
+  did: 'do',
+  got: 'get',
+};
+
+export function sanitizeArenaFalsePastTenseErrors(
+  transcript: string,
+  errorWords: DetectedGrammarError[],
+  wordAnalysis: any[]
+): {
+  cleanedErrorWords: DetectedGrammarError[];
+  cleanedWordAnalysis: any[];
+  removedCount: number;
+} {
+  if (!ARENA_PRESENT_HABIT_MARKERS.test(transcript)) {
+    return {
+      cleanedErrorWords: errorWords,
+      cleanedWordAnalysis: wordAnalysis,
+      removedCount: 0,
+    };
+  }
+
+  let removedCount = 0;
+
+  const isFalsePastError = (word: string, correction: string, reason: string) => {
+    const w = (word || '').toLowerCase().trim();
+    const c = (correction || '').toLowerCase().trim();
+    const r = (reason || '').toLowerCase();
+
+    const isPastSuggestion = ARENA_PAST_TENSE_MAP[c] === w;
+    const mentionsPastTense =
+      r.includes('quá khứ') || r.includes('past') || r.includes('đã qua') || r.includes('tense');
+
+    return isPastSuggestion && mentionsPastTense;
+  };
+
+  const cleanedErrorWords = errorWords.filter((err) => {
+    if (isFalsePastError(err.word, err.correction, err.reason)) {
+      removedCount++;
+      return false;
+    }
+    return true;
+  });
+
+  const cleanedWordAnalysis = wordAnalysis.map((item) => {
+    if (
+      item?.hasGrammarError &&
+      isFalsePastError(item.word, item.correction, item.reason)
+    ) {
+      return {
+        ...item,
+        isConfident: true,
+        hasGrammarError: false,
+        hasPronunciationError: false,
+        correction: '',
+        reason: '',
+      };
+    }
+    return item;
+  });
+
+  return { cleanedErrorWords, cleanedWordAnalysis, removedCount };
 }
